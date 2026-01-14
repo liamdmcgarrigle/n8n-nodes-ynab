@@ -11,10 +11,10 @@ import {
 import { DateTime } from 'luxon';
 import { resources } from './Resources';
 import { budgetOperations } from './Descriptions/BudgetDescription';
-import { accountsFields, accountsOperations } from './Descriptions/AccountsDescription';
-import { categoryFields, categoryOperations } from './Descriptions/CategoryDescription';
+import { accountsFields, accountsOperations } from './Descriptions/accountsDescription';
+import { categoryFields, categoryOperations } from './Descriptions/categoryDescription';
 import { getBugdetId } from './untils';
-import { payeeFields, payeeOperations } from './Descriptions/PayeeDescription';
+import { payeeFields, payeeOperations } from './Descriptions/payeeDescription';
 import { payeeLocationsFields, payeeLocationsOperations } from './Descriptions/PayeeLocationsDescription';
 import { monethsFields, monthsOperations } from './Descriptions/MonthsDescription';
 import { transactionsFields, transactionsOperations } from './Descriptions/TransactionsDescription';
@@ -190,7 +190,7 @@ export class Ynab implements INodeType {
 							const body = {
 								"account": {
 									"name": accountName,
-									"balance":balance * 1_000, // not sure what standard they are using but this is needed
+									"balance": Math.round(balance * 1_000), // not sure what standard they are using but this is needed
 									"type": accountType,
 									}
 							};
@@ -645,7 +645,7 @@ export class Ynab implements INodeType {
 						if( this.getNodeParameter('operation', 0) === 'createTransaction' ) {
 
 
-							const amount = (this.getNodeParameter('amount', itemIndex, '') as number) * 1_000;
+							const amount = Math.round((this.getNodeParameter('amount', itemIndex, '') as number) * 1_000);
 							const accountId = this.getNodeParameter('accountId', itemIndex, '') as string;
 
 
@@ -654,7 +654,7 @@ export class Ynab implements INodeType {
 
 							const additionalFields = this.getNodeParameter('additionalFields', itemIndex) as IDataObject; // gets values under additionalFields
 							const subtransactions = (additionalFields.subtransactions as any)?.subtransactionFields as any;
-							subtransactions?.map((i: { amount: number; }) => i.amount *= 1_000 );
+							subtransactions?.map((i: { amount: number; }) => i.amount = Math.round(i.amount * 1_000) );
 							const payeeId = additionalFields.payeeId;
 							const payeeName = additionalFields.payeeName;
 							const categoryId = additionalFields.categoryId;
@@ -716,7 +716,7 @@ export class Ynab implements INodeType {
 
 							const jsonInput = this.getNodeParameter('transactionsJson', itemIndex, '') as string;
 							const parsedJson = JSON.parse(jsonInput);
-							parsedJson.map((i: { amount: number; }) => i.amount *= 1_000);
+							parsedJson.map((i: { amount: number; }) => i.amount = Math.round(i.amount * 1_000));
 
 							const body = {
 								transactions: parsedJson
@@ -742,7 +742,7 @@ export class Ynab implements INodeType {
 
 
 							const transactionId = this.getNodeParameter('transactionId', itemIndex, '') as string;
-							const amount = (this.getNodeParameter('amount', itemIndex, '') as number) * 1_000;
+							const amount = Math.round((this.getNodeParameter('amount', itemIndex, '') as number) * 1_000);
 							const accountId = this.getNodeParameter('accountId', itemIndex, '') as string;
 
 
@@ -751,7 +751,7 @@ export class Ynab implements INodeType {
 
 							const additionalFields = this.getNodeParameter('additionalFields', itemIndex) as IDataObject; // gets values under additionalFields
 							const subtransactions = (additionalFields.subtransactions as any)?.subtransactionFields as any;
-							subtransactions?.map((i: { amount: number; }) => i.amount *= 1_000 );
+							subtransactions?.map((i: { amount: number; }) => i.amount = Math.round(i.amount * 1_000) );
 							const payeeId = additionalFields.payeeId;
 							const payeeName = additionalFields.payeeName;
 							const categoryId = additionalFields.categoryId;
@@ -879,7 +879,7 @@ export class Ynab implements INodeType {
 						if( this.getNodeParameter('operation', 0) === 'createScheduledTransaction' ) {
 
 
-							const amount = (this.getNodeParameter('amount', itemIndex, '') as number) * 1_000;
+							const amount = Math.round((this.getNodeParameter('amount', itemIndex, '') as number) * 1_000);
 							const accountId = this.getNodeParameter('accountId', itemIndex, '') as string;
 							const frequency = this.getNodeParameter('frequency', itemIndex, '') as string;
 
@@ -889,7 +889,7 @@ export class Ynab implements INodeType {
 
 							const additionalFields = this.getNodeParameter('additionalFields', itemIndex) as IDataObject; // gets values under additionalFields
 							const subtransactions = (additionalFields.subtransactions as any)?.subtransactionFields as any;
-							subtransactions?.map((i: { amount: number; }) => i.amount *= 1_000 );
+							subtransactions?.map((i: { amount: number; }) => i.amount = Math.round(i.amount * 1_000) );
 							const payeeId = additionalFields.payeeId;
 							const payeeName = additionalFields.payeeName;
 							const categoryId = additionalFields.categoryId;
@@ -946,7 +946,7 @@ export class Ynab implements INodeType {
 
 
 							const scheduledTransactionId = this.getNodeParameter('scheduledTransactionId', itemIndex, '') as string;
-							const amount = (this.getNodeParameter('amount', itemIndex, '') as number) * 1_000;
+							const amount = Math.round((this.getNodeParameter('amount', itemIndex, '') as number) * 1_000);
 							const accountId = this.getNodeParameter('accountId', itemIndex, '') as string;
 							const frequency = this.getNodeParameter('frequency', itemIndex, '') as string;
 
@@ -956,7 +956,7 @@ export class Ynab implements INodeType {
 
 							const additionalFields = this.getNodeParameter('additionalFields', itemIndex) as IDataObject; // gets values under additionalFields
 							const subtransactions = (additionalFields.subtransactions as any)?.subtransactionFields as any;
-							subtransactions?.map((i: { amount: number; }) => i.amount *= 1_000 );
+							subtransactions?.map((i: { amount: number; }) => i.amount = Math.round(i.amount * 1_000) );
 							const payeeId = additionalFields.payeeId;
 							const payeeName = additionalFields.payeeName;
 							const categoryId = additionalFields.categoryId;
@@ -1020,7 +1020,7 @@ export class Ynab implements INodeType {
 
 
 							const transactionId = this.getNodeParameter('transactionId', itemIndex, '') as string;
-							const amount = (this.getNodeParameter('amount', itemIndex, '') as number) * 1_000;
+							const amount = Math.round((this.getNodeParameter('amount', itemIndex, '') as number) * 1_000);
 							const accountId = this.getNodeParameter('accountId', itemIndex, '') as string;
 
 
@@ -1029,7 +1029,7 @@ export class Ynab implements INodeType {
 
 							const additionalFields = this.getNodeParameter('additionalFields', itemIndex) as IDataObject; // gets values under additionalFields
 							const subtransactions = (additionalFields.subtransactions as any)?.subtransactionFields as any;
-							subtransactions?.map((i: { amount: number; }) => i.amount *= 1_000 );
+							subtransactions?.map((i: { amount: number; }) => i.amount = Math.round(i.amount * 1_000) );
 							const payeeId = additionalFields.payeeId;
 							const payeeName = additionalFields.payeeName;
 							const categoryId = additionalFields.categoryId;
