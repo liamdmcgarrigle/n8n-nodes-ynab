@@ -129,7 +129,7 @@ You need a personal access token and your budget ID to authenticate with this no
 [This](https://api.ynab.com/#personal-access-tokens) will tell you how to create an access token in YNAB.
 
 And the budget ID will be in this spot on your URL when you are on the webapp. 
-![screenshot of id](readmefiles/budget-id.png)
+![screenshot of id](/readmefiles/budget-id.png)
 
 You will need to make a credential per budget if you work with multiple budgets
 
@@ -142,11 +142,3 @@ On very new Node.js versions (26+), `npm install` may need to be run as
 `npm install --ignore-scripts` to work around a transitive native dependency
 of the dev CLI. This only affects contributors setting up a dev environment —
 it has no effect on users installing the published node.
-
-This repo does not enable `n8n.strict` mode in `package.json`. Strict mode
-requires using n8n's default ESLint config byte-for-byte, which leaves no
-way to exclude this repo's `tests/` directory (needed for the vitest suite)
-from linting. Instead, `eslint.config.mjs` extends the full n8n Cloud lint
-ruleset from `@n8n/node-cli/eslint` directly and adds an `ignores` entry for
-`tests/**`, so all shipped code (everything under `dist`) is still held to
-the same standard n8n Cloud would enforce — only the test files are exempt.
