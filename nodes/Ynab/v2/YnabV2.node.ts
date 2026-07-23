@@ -18,6 +18,10 @@ import {
 	payeeLocationOperations,
 } from './Descriptions/PayeeLocationDescription';
 import { payeeFields, payeeOperations } from './Descriptions/PayeeDescription';
+import {
+	scheduledTransactionFields,
+	scheduledTransactionOperations,
+} from './Descriptions/ScheduledTransactionDescription';
 import { transactionFields, transactionOperations } from './Descriptions/TransactionDescription';
 import { executeAccount } from './resources/account';
 import { executeBudget } from './resources/budget';
@@ -25,6 +29,7 @@ import { executeCategory } from './resources/category';
 import { executeMonth } from './resources/month';
 import { executePayeeLocation } from './resources/payeeLocation';
 import { executePayee } from './resources/payee';
+import { executeScheduledTransaction } from './resources/scheduledTransaction';
 import { executeTransaction } from './resources/transaction';
 
 const versionDescription: INodeTypeDescription = {
@@ -71,7 +76,8 @@ const versionDescription: INodeTypeDescription = {
 		...payeeLocationFields,
 		...transactionOperations,
 		...transactionFields,
-		// Task 10 append: ...scheduledTransactionOperations, ...scheduledTransactionFields
+		...scheduledTransactionOperations,
+		...scheduledTransactionFields,
 	],
 };
 
@@ -115,10 +121,12 @@ export class YnabV2 implements INodeType {
 					case 'payeeLocation':
 						responseData = await executePayeeLocation.call(this, operation, i, budgetId);
 						break;
+					case 'scheduledTransaction':
+						responseData = await executeScheduledTransaction.call(this, operation, i, budgetId);
+						break;
 					case 'transaction':
 						responseData = await executeTransaction.call(this, operation, i, budgetId);
 						break;
-					// Task 10 add: scheduledTransaction
 					default:
 						throw new NodeOperationError(this.getNode(), `Unsupported resource "${resource}"`, {
 							itemIndex: i,
