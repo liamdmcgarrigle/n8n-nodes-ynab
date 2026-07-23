@@ -13,15 +13,16 @@ import { NodeConnectionType } from 'n8n-workflow';
 type Milliunits = number;
 
 interface YnabStaticData {
-	lastKnowledgeOfServer?: number;
+	lastKnowledgeOfServer?: number; // legacy, migrated then unused
+	serverKnowledgeByEvent?: Record<string, number>;
 	processedIds?: string[]; // ring buffer for tx/scheduled ids we've already emitted
 	accountBalances?: Record<string, Milliunits>;
 	categoryBalances?: Record<string, Milliunits>;
 }
 
-// after doing the entire regular node by hand, i got quite lazy and vibe coded the entire trigger.
-// while it wasn't exactly one shot, it surprizingly ended up managing it.
-// I am not extensivly testing this for now though. If you're here, i guess the vibes have failed you
+// Hardened trigger: seeds state on first poll instead of flooding with history,
+// tracks server knowledge per event (since filters change the underlying endpoint),
+// and uses a larger dedup buffer to avoid re-firing on budgets with big delta windows.
 
 const BASE_URL = 'https://api.ynab.com/v1';
 
@@ -212,18 +213,43 @@ export class YnabTrigger implements INodeType {
 		// Ensure ring buffer exists
 		state.processedIds ??= [];
 
+		const isFirstPoll =
+			state.lastKnowledgeOfServer === undefined &&
+			state.processedIds.length === 0 &&
+			state.accountBalances === undefined &&
+			state.categoryBalances === undefined;
+
+		// Migrate legacy shared knowledge into the per-event map (once), since
+		// switching the Event parameter used to silently reuse stale knowledge
+		// from a different endpoint and produce wrong deltas.
+		state.serverKnowledgeByEvent ??= {};
+		if (state.lastKnowledgeOfServer !== undefined) {
+			state.serverKnowledgeByEvent[event] ??= state.lastKnowledgeOfServer;
+			delete state.lastKnowledgeOfServer;
+		}
+
+		// On the very first poll (non-manual), seed state without emitting the
+		// entire history as "new" items.
+		const suppressEmit = isFirstPoll && this.getMode() !== 'manual';
+
 		const includeDeleted = Boolean(options.includeDeleted);
 
 		const pushAndTrim = (id: string) => {
 			state.processedIds!.push(id);
-			if (state.processedIds!.length > 1000) state.processedIds = state.processedIds!.slice(-500);
+			// Larger buffer to reduce the chance old ids age out and get re-marked
+			// as "new" on budgets that return large delta windows (residual limit:
+			// still bounded, so extremely large single-poll deltas can still exceed it).
+			if (state.processedIds!.length > 5000) state.processedIds = state.processedIds!.slice(-4000);
 		};
 
 		try {
 			// ---------- Transactions (added/updated) ----------
 			if (event === 'transactionAdded' || event === 'transactionUpdated') {
+				// Endpoint shape (and thus server knowledge) varies with these filters.
+				const knowledgeKey = `${event}:${filters.accountId ?? ''}:${filters.categoryId ?? ''}:${filters.payeeId ?? ''}`;
 				const qs: IDataObject = {};
-				if (state.lastKnowledgeOfServer != null) qs.last_knowledge_of_server = state.lastKnowledgeOfServer;
+				if (state.serverKnowledgeByEvent[knowledgeKey] != null)
+					qs.last_knowledge_of_server = state.serverKnowledgeByEvent[knowledgeKey];
 
 				if (filters.transactionType && filters.transactionType !== 'all') qs.type = filters.transactionType;
 
@@ -245,7 +271,7 @@ export class YnabTrigger implements INodeType {
 						(event === 'transactionAdded' && isNew) ||
 						(event === 'transactionUpdated' && !isNew);
 
-					if (fire) {
+					if (fire && !suppressEmit) {
 						t.amount_currency = asCurrency(t.amount);
 						t.event_type = isNew ? 'added' : 'updated';
 						items.push({ json: t });
@@ -260,13 +286,13 @@ export class YnabTrigger implements INodeType {
 					}
 					if (isNew) pushAndTrim(t.id);
 				}
-				if (serverKnowledge != null) state.lastKnowledgeOfServer = serverKnowledge;
+				if (serverKnowledge != null) state.serverKnowledgeByEvent[knowledgeKey] = serverKnowledge;
 			}
 
 			// ---------- Account balance changes ----------
 			else if (event === 'accountBalanceChanged') {
 				const qs: IDataObject = {};
-				if (state.lastKnowledgeOfServer != null) qs.last_knowledge_of_server = state.lastKnowledgeOfServer;
+				if (state.serverKnowledgeByEvent[event] != null) qs.last_knowledge_of_server = state.serverKnowledgeByEvent[event];
 
 				const res = await apiRequest.call(this, 'GET', `/budgets/${budgetId}/accounts`, qs);
 				const accounts = res?.data?.accounts ?? [];
@@ -290,7 +316,7 @@ export class YnabTrigger implements INodeType {
 						items.push({ json: a });
 					}
 				}
-				if (serverKnowledge != null) state.lastKnowledgeOfServer = serverKnowledge;
+				if (serverKnowledge != null) state.serverKnowledgeByEvent[event] = serverKnowledge;
 			}
 
 			// ---------- Category balance changes ----------
@@ -324,7 +350,7 @@ export class YnabTrigger implements INodeType {
 			// ---------- Scheduled transactions (created/updated) ----------
 			else if (event === 'scheduledTransactionCreated' || event === 'scheduledTransactionUpdated') {
 				const qs: IDataObject = {};
-				if (state.lastKnowledgeOfServer != null) qs.last_knowledge_of_server = state.lastKnowledgeOfServer;
+				if (state.serverKnowledgeByEvent[event] != null) qs.last_knowledge_of_server = state.serverKnowledgeByEvent[event];
 
 				const res = await apiRequest.call(this, 'GET', `/budgets/${budgetId}/scheduled_transactions`, qs);
 				const sched = res?.data?.scheduled_transactions ?? [];
@@ -338,14 +364,14 @@ export class YnabTrigger implements INodeType {
 						(event === 'scheduledTransactionCreated' && isNew) ||
 						(event === 'scheduledTransactionUpdated' && !isNew);
 
-					if (fire) {
+					if (fire && !suppressEmit) {
 						st.amount_currency = asCurrency(st.amount);
 						st.event_type = isNew ? 'created' : 'updated';
 						items.push({ json: st });
 					}
 					if (isNew) pushAndTrim(st.id);
 				}
-				if (serverKnowledge != null) state.lastKnowledgeOfServer = serverKnowledge;
+				if (serverKnowledge != null) state.serverKnowledgeByEvent[event] = serverKnowledge;
 			}
 		} catch (error: any) {
 			// In manual mode surface the error; in production log & swallow
