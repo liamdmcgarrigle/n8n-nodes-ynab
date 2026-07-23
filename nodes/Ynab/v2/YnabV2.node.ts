@@ -12,6 +12,7 @@ import { getAccounts, getBudgetId, getCategories, getPayees } from '../GenericFu
 import { accountFields, accountOperations } from './Descriptions/AccountDescription';
 import { budgetFields, budgetOperations } from './Descriptions/BudgetDescription';
 import { categoryFields, categoryOperations } from './Descriptions/CategoryDescription';
+import { monthFields, monthOperations } from './Descriptions/MonthDescription';
 import {
 	payeeLocationFields,
 	payeeLocationOperations,
@@ -20,6 +21,7 @@ import { payeeFields, payeeOperations } from './Descriptions/PayeeDescription';
 import { executeAccount } from './resources/account';
 import { executeBudget } from './resources/budget';
 import { executeCategory } from './resources/category';
+import { executeMonth } from './resources/month';
 import { executePayeeLocation } from './resources/payeeLocation';
 import { executePayee } from './resources/payee';
 
@@ -59,11 +61,13 @@ const versionDescription: INodeTypeDescription = {
 		...budgetFields,
 		...categoryOperations,
 		...categoryFields,
+		...monthOperations,
+		...monthFields,
 		...payeeOperations,
 		...payeeFields,
 		...payeeLocationOperations,
 		...payeeLocationFields,
-		// Tasks 8-10 append: ...monthOperations, ...monthFields, etc.
+		// Tasks 9-10 append: ...transactionOperations, ...transactionFields, ...scheduledTransactionOperations, ...scheduledTransactionFields
 	],
 };
 
@@ -98,13 +102,16 @@ export class YnabV2 implements INodeType {
 					case 'category':
 						responseData = await executeCategory.call(this, operation, i, budgetId);
 						break;
+					case 'month':
+						responseData = await executeMonth.call(this, operation, i, budgetId);
+						break;
 					case 'payee':
 						responseData = await executePayee.call(this, operation, i, budgetId);
 						break;
 					case 'payeeLocation':
 						responseData = await executePayeeLocation.call(this, operation, i, budgetId);
 						break;
-					// Tasks 8-10 add: month, transaction, scheduledTransaction
+					// Tasks 9-10 add: transaction, scheduledTransaction
 					default:
 						throw new NodeOperationError(this.getNode(), `Unsupported resource "${resource}"`, {
 							itemIndex: i,
