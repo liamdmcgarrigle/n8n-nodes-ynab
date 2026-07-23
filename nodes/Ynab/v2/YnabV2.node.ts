@@ -141,13 +141,26 @@ export class YnabV2 implements INodeType {
 				returnData.push(...executionData);
 			} catch (error) {
 				if (this.continueOnFail()) {
+					// YNAB's useful error text lands in NodeApiError/NodeOperationError's
+					// `description`; `.message` is generic boilerplate, so prefer description.
+					const errorDetails = error as {
+						message?: string;
+						description?: string | null;
+						httpCode?: string | null;
+					};
 					returnData.push({
-						json: { error: (error as Error).message },
+						json: {
+							error: errorDetails.description ?? errorDetails.message,
+							...(errorDetails.httpCode ? { httpCode: errorDetails.httpCode } : {}),
+						},
 						pairedItem: { item: i },
 					});
 					continue;
 				}
 				if (error instanceof NodeApiError || error instanceof NodeOperationError) {
+					// Attach itemIndex if it wasn't already set at the throw site, so the
+					// error can still be traced back to the failing item.
+					error.context.itemIndex ??= i;
 					// eslint-disable-next-line @n8n/community-nodes/require-node-api-error -- error is already a NodeApiError/NodeOperationError instance (checked above); re-throwing as-is is intentional, not a raw error leak.
 					throw error;
 				}

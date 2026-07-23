@@ -28,7 +28,7 @@ export class YnabApi implements ICredentialType {
 			displayName: 'Budget Id',
 			name: 'budgetId',
 			type: 'string',
-			description: 'Found in the URL when the budget is open in YNAB (the ID between /budgets/ and /budget)',
+			description: 'The ID in your browser URL right after app.ynab.com/ when the budget is open',
 		  default: '',
 		},
 	];

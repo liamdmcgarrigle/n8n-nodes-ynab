@@ -15,6 +15,10 @@ automatically, so nothing breaks. You can manually upgrade a node to v2 by
 removing it and re-adding it (or replacing it), then updating its parameters
 to match the changes below.
 
+Version `1.0.0`+ of this package requires n8n `1.80` or newer, since it uses
+APIs that older n8n versions lack. If you're on an older n8n, stay on package
+version `0.1.6`.
+
 ### Breaking changes
 
 - **One item per record.** List-type operations (Get Many) now output one

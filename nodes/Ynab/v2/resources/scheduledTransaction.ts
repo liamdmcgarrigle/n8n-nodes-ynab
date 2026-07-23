@@ -1,7 +1,14 @@
 import type { IDataObject, IExecuteFunctions } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
 
-import { applyLimit, toIsoDate, toMilliunits, ynabApiRequest } from '../../GenericFunctions';
+import {
+	applyLimit,
+	extractArray,
+	extractRecord,
+	toIsoDate,
+	toMilliunits,
+	ynabApiRequest,
+} from '../../GenericFunctions';
 
 function isoDateOrThrow(this: IExecuteFunctions, value: string, itemIndex: number): string {
 	try {
@@ -59,7 +66,7 @@ export async function executeScheduledTransaction(
 			'GET',
 			`/budgets/${budgetId}/scheduled_transactions`,
 		);
-		return applyLimit(response.data.scheduled_transactions as IDataObject[], returnAll, limit);
+		return applyLimit(extractArray(response, 'scheduled_transactions'), returnAll, limit);
 	}
 
 	if (operation === 'get') {
@@ -72,7 +79,7 @@ export async function executeScheduledTransaction(
 			'GET',
 			`/budgets/${budgetId}/scheduled_transactions/${scheduledTransactionId}`,
 		);
-		return response.data.scheduled_transaction as IDataObject;
+		return extractRecord(response, 'scheduled_transaction');
 	}
 
 	if (operation === 'create') {
@@ -98,7 +105,7 @@ export async function executeScheduledTransaction(
 			`/budgets/${budgetId}/scheduled_transactions`,
 			{ scheduled_transaction: scheduledTransaction },
 		);
-		return response.data.scheduled_transaction as IDataObject;
+		return extractRecord(response, 'scheduled_transaction');
 	}
 
 	if (operation === 'update') {
@@ -123,7 +130,7 @@ export async function executeScheduledTransaction(
 			`/budgets/${budgetId}/scheduled_transactions/${scheduledTransactionId}`,
 			{ scheduled_transaction: scheduledTransaction },
 		);
-		return response.data.scheduled_transaction as IDataObject;
+		return extractRecord(response, 'scheduled_transaction');
 	}
 
 	if (operation === 'deleteScheduledTransaction') {
@@ -136,7 +143,7 @@ export async function executeScheduledTransaction(
 			'DELETE',
 			`/budgets/${budgetId}/scheduled_transactions/${scheduledTransactionId}`,
 		);
-		return response.data.scheduled_transaction as IDataObject;
+		return extractRecord(response, 'scheduled_transaction');
 	}
 
 	throw new NodeOperationError(

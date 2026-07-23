@@ -8,7 +8,7 @@ import type {
 	IPollFunctions,
 	JsonObject,
 } from 'n8n-workflow';
-import { NodeApiError } from 'n8n-workflow';
+import { NodeApiError, NodeOperationError } from 'n8n-workflow';
 
 type YnabContext = IExecuteFunctions | ILoadOptionsFunctions | IPollFunctions;
 
@@ -20,7 +20,7 @@ export async function ynabApiRequest(
 	endpoint: string,
 	body?: IDataObject,
 	qs?: IDataObject,
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- response shape varies per YNAB endpoint; callers (v1, v2, trigger) destructure it dynamically, so a precise return type isn't practical here without a broader refactor out of scope for this tooling migration.
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- response shape varies per YNAB endpoint; callers (v2 resources and this file's loadOptions functions) destructure it dynamically, so a precise return type isn't practical here without a broader refactor out of scope for this tooling migration.
 ): Promise<any> {
 	const options: IHttpRequestOptions = {
 		method,
@@ -38,7 +38,48 @@ export async function ynabApiRequest(
 
 export async function getBudgetId(ctx: YnabContext): Promise<string> {
 	const credentials = await ctx.getCredentials('ynabApi');
-	return credentials.budgetId as string;
+	const budgetId = credentials.budgetId;
+	if (!budgetId || typeof budgetId !== 'string') {
+		throw new NodeOperationError(
+			ctx.getNode(),
+			'Budget ID is missing from the YNAB credential. Edit the credential and set the Budget ID.',
+		);
+	}
+	return budgetId;
+}
+
+/**
+ * Extracts a single record from a YNAB API response, e.g. `response.data.account`.
+ * Throws if the key is missing so callers fail loudly on an unexpected response
+ * shape instead of propagating `undefined` deeper into the node.
+ */
+export function extractRecord(
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- response shape varies per YNAB endpoint; validated at runtime below.
+	response: any,
+	key: string,
+): IDataObject {
+	const record = response?.data?.[key];
+	if (record === undefined || record === null) {
+		throw new Error(`Unexpected YNAB API response: missing "${key}" in response data`);
+	}
+	return record as IDataObject;
+}
+
+/**
+ * Extracts an array of records from a YNAB API response, e.g. `response.data.accounts`.
+ * Throws if the key isn't an array so callers fail loudly on an unexpected response
+ * shape instead of propagating `undefined` deeper into the node.
+ */
+export function extractArray(
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- response shape varies per YNAB endpoint; validated at runtime below.
+	response: any,
+	key: string,
+): IDataObject[] {
+	const records = response?.data?.[key];
+	if (!Array.isArray(records)) {
+		throw new Error(`Unexpected YNAB API response: expected "${key}" to be an array`);
+	}
+	return records as IDataObject[];
 }
 
 export function toMilliunits(amount: number): number {
@@ -66,7 +107,8 @@ export async function getAccounts(this: ILoadOptionsFunctions): Promise<INodePro
 	const response = await ynabApiRequest.call(this, 'GET', `/budgets/${budgetId}/accounts`);
 	const options: INodePropertyOptions[] = [];
 	for (const account of response?.data?.accounts ?? []) {
-		if (!account.deleted && !account.closed) options.push({ name: account.name, value: account.id });
+		if (!account.deleted && !account.closed)
+			options.push({ name: account.name, value: account.id });
 	}
 	return options.sort((a, b) => a.name.localeCompare(b.name));
 }

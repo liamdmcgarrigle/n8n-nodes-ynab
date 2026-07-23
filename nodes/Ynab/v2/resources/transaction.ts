@@ -3,6 +3,8 @@ import { NodeOperationError } from 'n8n-workflow';
 
 import {
 	applyLimit,
+	extractArray,
+	extractRecord,
 	toIsoDate,
 	toIsoMonth,
 	toMilliunits,
@@ -80,7 +82,7 @@ export async function executeTransaction(
 			undefined,
 			qs,
 		);
-		return applyLimit(response.data.transactions as IDataObject[], returnAll, limit);
+		return applyLimit(extractArray(response, 'transactions'), returnAll, limit);
 	}
 
 	if (operation === 'get') {
@@ -90,7 +92,7 @@ export async function executeTransaction(
 			'GET',
 			`/budgets/${budgetId}/transactions/${transactionId}`,
 		);
-		return response.data.transaction as IDataObject;
+		return extractRecord(response, 'transaction');
 	}
 
 	if (operation === 'create') {
@@ -112,7 +114,7 @@ export async function executeTransaction(
 		const response = await ynabApiRequest.call(this, 'POST', `/budgets/${budgetId}/transactions`, {
 			transaction,
 		});
-		return response.data.transaction as IDataObject;
+		return extractRecord(response, 'transaction');
 	}
 
 	if (operation === 'createMany') {
@@ -130,14 +132,32 @@ export async function executeTransaction(
 				itemIndex,
 			});
 		}
-		const transactions = parsed.map((transaction) => ({
-			...transaction,
-			amount: toMilliunits(transaction.amount as number),
-		}));
+		const transactions = parsed.map((transaction, idx) => {
+			if (typeof transaction.amount !== 'number') {
+				throw new NodeOperationError(
+					this.getNode(),
+					`Transaction at index ${idx} is missing a numeric "amount"`,
+					{ itemIndex },
+				);
+			}
+			const converted: IDataObject = {
+				...transaction,
+				amount: toMilliunits(transaction.amount),
+			};
+			if (Array.isArray(transaction.subtransactions)) {
+				converted.subtransactions = (transaction.subtransactions as IDataObject[]).map(
+					(subtransaction) => ({
+						...subtransaction,
+						amount: toMilliunits(subtransaction.amount as number),
+					}),
+				);
+			}
+			return converted;
+		});
 		const response = await ynabApiRequest.call(this, 'POST', `/budgets/${budgetId}/transactions`, {
 			transactions,
 		});
-		return response.data.transactions as IDataObject[];
+		return extractArray(response, 'transactions');
 	}
 
 	if (operation === 'update') {
@@ -155,7 +175,7 @@ export async function executeTransaction(
 			`/budgets/${budgetId}/transactions/${transactionId}`,
 			{ transaction },
 		);
-		return response.data.transaction as IDataObject;
+		return extractRecord(response, 'transaction');
 	}
 
 	if (operation === 'deleteTransaction') {
@@ -165,7 +185,7 @@ export async function executeTransaction(
 			'DELETE',
 			`/budgets/${budgetId}/transactions/${transactionId}`,
 		);
-		return response.data.transaction as IDataObject;
+		return extractRecord(response, 'transaction');
 	}
 
 	throw new NodeOperationError(this.getNode(), `Unsupported transaction operation "${operation}"`, {

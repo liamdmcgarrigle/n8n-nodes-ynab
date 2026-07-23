@@ -1,7 +1,7 @@
 import type { IDataObject, IExecuteFunctions } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
 
-import { applyLimit, ynabApiRequest } from '../../GenericFunctions';
+import { applyLimit, extractArray, extractRecord, ynabApiRequest } from '../../GenericFunctions';
 
 export async function executePayee(
 	this: IExecuteFunctions,
@@ -13,7 +13,7 @@ export async function executePayee(
 		const returnAll = this.getNodeParameter('returnAll', itemIndex) as boolean;
 		const limit = returnAll ? 0 : (this.getNodeParameter('limit', itemIndex) as number);
 		const response = await ynabApiRequest.call(this, 'GET', `/budgets/${budgetId}/payees`);
-		return applyLimit(response.data.payees as IDataObject[], returnAll, limit);
+		return applyLimit(extractArray(response, 'payees'), returnAll, limit);
 	}
 	if (operation === 'get') {
 		const payeeId = this.getNodeParameter('payeeId', itemIndex) as string;
@@ -22,7 +22,7 @@ export async function executePayee(
 			'GET',
 			`/budgets/${budgetId}/payees/${payeeId}`,
 		);
-		return response.data.payee as IDataObject;
+		return extractRecord(response, 'payee');
 	}
 	if (operation === 'update') {
 		const payeeId = this.getNodeParameter('payeeId', itemIndex) as string;
@@ -33,7 +33,7 @@ export async function executePayee(
 			`/budgets/${budgetId}/payees/${payeeId}`,
 			{ payee: { name } },
 		);
-		return response.data.payee as IDataObject;
+		return extractRecord(response, 'payee');
 	}
 	throw new NodeOperationError(this.getNode(), `Unsupported payee operation "${operation}"`, {
 		itemIndex,

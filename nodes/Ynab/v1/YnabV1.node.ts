@@ -1144,7 +1144,7 @@ export class YnabV1 implements INodeType {
 							// If the error thrown already contains the context property,
 							// only append the itemIndex
 							error.context.itemIndex = itemIndex;
-							// eslint-disable-next-line @n8n/community-nodes/require-node-api-error -- v1 frozen behavior: error already has `.context`, meaning it was already wrapped as a NodeApiError/NodeOperationError; re-throwing as-is (after attaching itemIndex) is intentional, not a raw error leak.
+							// eslint-disable-next-line @n8n/community-nodes/require-node-api-error -- v1 frozen behavior: errors with `.context` are already n8n execution errors (e.g. NodeApiError/NodeOperationError); rethrow unchanged.
 							throw error;
 						}
 						throw new NodeOperationError(this.getNode(), error, {

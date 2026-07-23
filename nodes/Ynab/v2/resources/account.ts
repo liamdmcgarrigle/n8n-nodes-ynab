@@ -1,7 +1,13 @@
 import type { IDataObject, IExecuteFunctions } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
 
-import { applyLimit, toMilliunits, ynabApiRequest } from '../../GenericFunctions';
+import {
+	applyLimit,
+	extractArray,
+	extractRecord,
+	toMilliunits,
+	ynabApiRequest,
+} from '../../GenericFunctions';
 
 export async function executeAccount(
 	this: IExecuteFunctions,
@@ -13,7 +19,7 @@ export async function executeAccount(
 		const returnAll = this.getNodeParameter('returnAll', itemIndex) as boolean;
 		const limit = returnAll ? 0 : (this.getNodeParameter('limit', itemIndex) as number);
 		const response = await ynabApiRequest.call(this, 'GET', `/budgets/${budgetId}/accounts`);
-		return applyLimit(response.data.accounts as IDataObject[], returnAll, limit);
+		return applyLimit(extractArray(response, 'accounts'), returnAll, limit);
 	}
 	if (operation === 'get') {
 		const accountId = this.getNodeParameter('accountId', itemIndex) as string;
@@ -22,7 +28,7 @@ export async function executeAccount(
 			'GET',
 			`/budgets/${budgetId}/accounts/${accountId}`,
 		);
-		return response.data.account as IDataObject;
+		return extractRecord(response, 'account');
 	}
 	if (operation === 'create') {
 		const body = {
@@ -33,7 +39,7 @@ export async function executeAccount(
 			},
 		};
 		const response = await ynabApiRequest.call(this, 'POST', `/budgets/${budgetId}/accounts`, body);
-		return response.data.account as IDataObject;
+		return extractRecord(response, 'account');
 	}
 	throw new NodeOperationError(this.getNode(), `Unsupported account operation "${operation}"`, {
 		itemIndex,

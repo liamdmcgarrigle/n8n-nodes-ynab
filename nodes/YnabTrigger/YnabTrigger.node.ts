@@ -8,7 +8,7 @@ import type {
 	IPollFunctions,
 	IHttpRequestOptions,
 } from 'n8n-workflow';
-import { NodeConnectionTypes } from 'n8n-workflow';
+import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 
 type Milliunits = number;
 
@@ -20,7 +20,9 @@ interface YnabStaticData {
 	categoryBalances?: Record<string, Milliunits>;
 }
 
-// Hardened trigger: seeds state on first poll instead of flooding with history,
+// Hardened trigger: any poll for a given event/filter key that lacks a delta
+// cursor (first poll, or a fresh key from a filter/event change) only seeds
+// state instead of emitting the full history as "new"/"changed" items,
 // tracks server knowledge per event (since filters change the underlying endpoint),
 // and uses a larger dedup buffer to avoid re-firing on budgets with big delta windows.
 
@@ -205,6 +207,15 @@ export class YnabTrigger implements INodeType {
 	async poll(this: IPollFunctions): Promise<INodeExecutionData[][] | null> {
 		const state = this.getWorkflowStaticData('node') as YnabStaticData;
 		const { budgetId } = (await this.getCredentials('ynabApi')) as IDataObject;
+		// The trigger swallows errors outside manual mode (see the catch below), so
+		// this mostly helps manual runs surface a clear message; it's still logged
+		// in production.
+		if (!budgetId || typeof budgetId !== 'string') {
+			throw new NodeOperationError(
+				this.getNode(),
+				'Budget ID is missing from the YNAB credential. Edit the credential and set the Budget ID.',
+			);
+		}
 
 		const event = this.getNodeParameter('event') as string;
 		const filters = this.getNodeParameter('filters', {}) as IDataObject;
@@ -215,12 +226,6 @@ export class YnabTrigger implements INodeType {
 		// Ensure ring buffer exists
 		state.processedIds ??= [];
 
-		const isFirstPoll =
-			state.lastKnowledgeOfServer === undefined &&
-			state.processedIds.length === 0 &&
-			state.accountBalances === undefined &&
-			state.categoryBalances === undefined;
-
 		// Discard the legacy shared cursor rather than migrating it: pre-hardening
 		// code shared one `lastKnowledgeOfServer` across all event types/filters,
 		// so its endpoint provenance is unknowable and it cannot be safely mapped
@@ -229,10 +234,6 @@ export class YnabTrigger implements INodeType {
 		// landing under the wrong filter-qualified key and never being read back).
 		state.serverKnowledgeByEvent ??= {};
 		if (state.lastKnowledgeOfServer !== undefined) delete state.lastKnowledgeOfServer;
-
-		// On the very first poll (non-manual), seed state without emitting the
-		// entire history as "new" items.
-		const suppressEmit = isFirstPoll && this.getMode() !== 'manual';
 
 		const includeDeleted = Boolean(options.includeDeleted);
 
@@ -249,10 +250,14 @@ export class YnabTrigger implements INodeType {
 			if (event === 'transactionAdded' || event === 'transactionUpdated') {
 				// Endpoint shape (and thus server knowledge) varies with these filters.
 				const knowledgeKey = `${event}:${filters.accountId ?? ''}:${filters.categoryId ?? ''}:${filters.payeeId ?? ''}`;
-				// An *Updated event without a delta cursor for its key cannot distinguish
-				// changed from unchanged records (YNAB returns the full history), so that
-				// poll only seeds state below rather than emitting.
+				// Without a delta cursor for this key (first poll, or a fresh key from a
+				// filter/event change), YNAB returns the full history rather than a
+				// delta, so this poll must only seed state, not emit — otherwise a
+				// filter/event switch mid-life would flood downstream with the entire
+				// history as "added"/"updated". Manual runs still emit so users get
+				// sample output when testing.
 				const hasCursor = state.serverKnowledgeByEvent[knowledgeKey] !== undefined;
+				const seedOnly = !hasCursor && this.getMode() !== 'manual';
 				const qs: IDataObject = {};
 				if (state.serverKnowledgeByEvent[knowledgeKey] != null)
 					qs.last_knowledge_of_server = state.serverKnowledgeByEvent[knowledgeKey];
@@ -273,11 +278,9 @@ export class YnabTrigger implements INodeType {
 					if (filters.minAmount && Math.abs(t.amount / 1000) < (filters.minAmount as number)) continue;
 
 					const isNew = !state.processedIds!.includes(t.id);
-					const fire =
-						(event === 'transactionAdded' && isNew) ||
-						(event === 'transactionUpdated' && !isNew && hasCursor);
+					const fire = event === 'transactionAdded' ? isNew : !isNew;
 
-					if (fire && !suppressEmit) {
+					if (fire && !seedOnly) {
 						t.amount_currency = asCurrency(t.amount);
 						t.event_type = isNew ? 'added' : 'updated';
 						items.push({ json: t });
@@ -355,9 +358,10 @@ export class YnabTrigger implements INodeType {
 
 			// ---------- Scheduled transactions (created/updated) ----------
 			else if (event === 'scheduledTransactionCreated' || event === 'scheduledTransactionUpdated') {
-				// Same rule as transactions above: an Updated poll with no prior cursor
-				// for this key sees the full history and must not emit it as "updated".
+				// Same rule as transactions above: a poll with no prior cursor for this
+				// key sees the full history and must only seed state, not emit it.
 				const hasCursor = state.serverKnowledgeByEvent[event] !== undefined;
+				const seedOnly = !hasCursor && this.getMode() !== 'manual';
 				const qs: IDataObject = {};
 				if (state.serverKnowledgeByEvent[event] != null) qs.last_knowledge_of_server = state.serverKnowledgeByEvent[event];
 
@@ -369,11 +373,9 @@ export class YnabTrigger implements INodeType {
 					if (!includeDeleted && st.deleted) continue;
 
 					const isNew = !state.processedIds!.includes(st.id);
-					const fire =
-						(event === 'scheduledTransactionCreated' && isNew) ||
-						(event === 'scheduledTransactionUpdated' && !isNew && hasCursor);
+					const fire = event === 'scheduledTransactionCreated' ? isNew : !isNew;
 
-					if (fire && !suppressEmit) {
+					if (fire && !seedOnly) {
 						st.amount_currency = asCurrency(st.amount);
 						st.event_type = isNew ? 'created' : 'updated';
 						items.push({ json: st });
@@ -387,7 +389,16 @@ export class YnabTrigger implements INodeType {
 			// In manual mode surface the error; in production log & swallow
 			// eslint-disable-next-line @n8n/community-nodes/require-node-api-error -- existing trigger behavior: manual-mode debug rethrow, preserved as-is (not modified by the tooling migration).
 			if (this.getMode() === 'manual') throw error;
-			this.logger.error(`YNAB Trigger error: ${error?.message ?? error}`, { error });
+			this.logger.error(`YNAB Trigger error (event=${event}): ${error?.message ?? error}`, {
+				error,
+				event,
+			});
+			// Discard any partial items collected before the failure: the cursor for
+			// this event/key was never advanced and the dedup buffer wasn't updated
+			// for this batch, so the next poll re-covers the same window from
+			// scratch. Returning the partial batch here would look identical to a
+			// successful poll while silently dropping whatever wasn't reached yet.
+			return null;
 		}
 
 		return items.length ? [items] : null;

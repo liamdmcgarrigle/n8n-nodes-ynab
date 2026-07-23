@@ -1,7 +1,13 @@
 import type { IDataObject, IExecuteFunctions } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
 
-import { applyLimit, toIsoMonth, ynabApiRequest } from '../../GenericFunctions';
+import {
+	applyLimit,
+	extractArray,
+	extractRecord,
+	toIsoMonth,
+	ynabApiRequest,
+} from '../../GenericFunctions';
 
 export async function executeCategory(
 	this: IExecuteFunctions,
@@ -14,7 +20,7 @@ export async function executeCategory(
 		const limit = returnAll ? 0 : (this.getNodeParameter('limit', itemIndex) as number);
 		const response = await ynabApiRequest.call(this, 'GET', `/budgets/${budgetId}/categories`);
 		const categories: IDataObject[] = [];
-		for (const group of (response.data.category_groups as IDataObject[]) ?? []) {
+		for (const group of extractArray(response, 'category_groups')) {
 			for (const category of (group.categories as IDataObject[]) ?? []) {
 				categories.push({ ...category, category_group_name: group.name });
 			}
@@ -39,7 +45,7 @@ export async function executeCategory(
 			endpoint = `/budgets/${budgetId}/months/${month}/categories/${categoryId}`;
 		}
 		const response = await ynabApiRequest.call(this, 'GET', endpoint);
-		return response.data.category as IDataObject;
+		return extractRecord(response, 'category');
 	}
 	if (operation === 'update') {
 		const categoryId = this.getNodeParameter('categoryId', itemIndex) as string;
@@ -60,7 +66,7 @@ export async function executeCategory(
 			`/budgets/${budgetId}/categories/${categoryId}`,
 			{ category },
 		);
-		return response.data.category as IDataObject;
+		return extractRecord(response, 'category');
 	}
 	throw new NodeOperationError(this.getNode(), `Unsupported category operation "${operation}"`, {
 		itemIndex,

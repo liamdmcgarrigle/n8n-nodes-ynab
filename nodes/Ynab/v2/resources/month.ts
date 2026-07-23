@@ -1,7 +1,13 @@
 import type { IDataObject, IExecuteFunctions } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
 
-import { applyLimit, toIsoMonth, ynabApiRequest } from '../../GenericFunctions';
+import {
+	applyLimit,
+	extractArray,
+	extractRecord,
+	toIsoMonth,
+	ynabApiRequest,
+} from '../../GenericFunctions';
 
 export async function executeMonth(
 	this: IExecuteFunctions,
@@ -13,7 +19,7 @@ export async function executeMonth(
 		const returnAll = this.getNodeParameter('returnAll', itemIndex) as boolean;
 		const limit = returnAll ? 0 : (this.getNodeParameter('limit', itemIndex) as number);
 		const response = await ynabApiRequest.call(this, 'GET', `/budgets/${budgetId}/months`);
-		return applyLimit(response.data.months as IDataObject[], returnAll, limit);
+		return applyLimit(extractArray(response, 'months'), returnAll, limit);
 	}
 	if (operation === 'get') {
 		let month: string;
@@ -23,7 +29,7 @@ export async function executeMonth(
 			throw new NodeOperationError(this.getNode(), (error as Error).message, { itemIndex });
 		}
 		const response = await ynabApiRequest.call(this, 'GET', `/budgets/${budgetId}/months/${month}`);
-		return response.data.month as IDataObject;
+		return extractRecord(response, 'month');
 	}
 	throw new NodeOperationError(this.getNode(), `Unsupported month operation "${operation}"`, {
 		itemIndex,
