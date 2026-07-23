@@ -13,7 +13,7 @@ import { NodeConnectionType } from 'n8n-workflow';
 type Milliunits = number;
 
 interface YnabStaticData {
-	lastKnowledgeOfServer?: number; // legacy, migrated then unused
+	lastKnowledgeOfServer?: number; // legacy, discarded on first post-upgrade poll
 	serverKnowledgeByEvent?: Record<string, number>;
 	processedIds?: string[]; // ring buffer for tx/scheduled ids we've already emitted
 	accountBalances?: Record<string, Milliunits>;
@@ -219,14 +219,14 @@ export class YnabTrigger implements INodeType {
 			state.accountBalances === undefined &&
 			state.categoryBalances === undefined;
 
-		// Migrate legacy shared knowledge into the per-event map (once), since
-		// switching the Event parameter used to silently reuse stale knowledge
-		// from a different endpoint and produce wrong deltas.
+		// Discard the legacy shared cursor rather than migrating it: pre-hardening
+		// code shared one `lastKnowledgeOfServer` across all event types/filters,
+		// so its endpoint provenance is unknowable and it cannot be safely mapped
+		// onto any single per-event/per-filter knowledge key without risking
+		// cross-endpoint cursor poisoning (or, for transactions specifically,
+		// landing under the wrong filter-qualified key and never being read back).
 		state.serverKnowledgeByEvent ??= {};
-		if (state.lastKnowledgeOfServer !== undefined) {
-			state.serverKnowledgeByEvent[event] ??= state.lastKnowledgeOfServer;
-			delete state.lastKnowledgeOfServer;
-		}
+		if (state.lastKnowledgeOfServer !== undefined) delete state.lastKnowledgeOfServer;
 
 		// On the very first poll (non-manual), seed state without emitting the
 		// entire history as "new" items.
@@ -247,6 +247,10 @@ export class YnabTrigger implements INodeType {
 			if (event === 'transactionAdded' || event === 'transactionUpdated') {
 				// Endpoint shape (and thus server knowledge) varies with these filters.
 				const knowledgeKey = `${event}:${filters.accountId ?? ''}:${filters.categoryId ?? ''}:${filters.payeeId ?? ''}`;
+				// An *Updated event without a delta cursor for its key cannot distinguish
+				// changed from unchanged records (YNAB returns the full history), so that
+				// poll only seeds state below rather than emitting.
+				const hasCursor = state.serverKnowledgeByEvent[knowledgeKey] !== undefined;
 				const qs: IDataObject = {};
 				if (state.serverKnowledgeByEvent[knowledgeKey] != null)
 					qs.last_knowledge_of_server = state.serverKnowledgeByEvent[knowledgeKey];
@@ -269,7 +273,7 @@ export class YnabTrigger implements INodeType {
 					const isNew = !state.processedIds!.includes(t.id);
 					const fire =
 						(event === 'transactionAdded' && isNew) ||
-						(event === 'transactionUpdated' && !isNew);
+						(event === 'transactionUpdated' && !isNew && hasCursor);
 
 					if (fire && !suppressEmit) {
 						t.amount_currency = asCurrency(t.amount);
@@ -349,6 +353,9 @@ export class YnabTrigger implements INodeType {
 
 			// ---------- Scheduled transactions (created/updated) ----------
 			else if (event === 'scheduledTransactionCreated' || event === 'scheduledTransactionUpdated') {
+				// Same rule as transactions above: an Updated poll with no prior cursor
+				// for this key sees the full history and must not emit it as "updated".
+				const hasCursor = state.serverKnowledgeByEvent[event] !== undefined;
 				const qs: IDataObject = {};
 				if (state.serverKnowledgeByEvent[event] != null) qs.last_knowledge_of_server = state.serverKnowledgeByEvent[event];
 
@@ -362,7 +369,7 @@ export class YnabTrigger implements INodeType {
 					const isNew = !state.processedIds!.includes(st.id);
 					const fire =
 						(event === 'scheduledTransactionCreated' && isNew) ||
-						(event === 'scheduledTransactionUpdated' && !isNew);
+						(event === 'scheduledTransactionUpdated' && !isNew && hasCursor);
 
 					if (fire && !suppressEmit) {
 						st.amount_currency = asCurrency(st.amount);
