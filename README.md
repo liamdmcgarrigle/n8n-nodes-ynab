@@ -18,17 +18,19 @@ to match the changes below.
 ### Breaking changes
 
 - **One item per record.** List-type operations (Get Many) now output one
-  n8n item per YNAB record, instead of a single item wrapping a nested array
-  (e.g. `[{ data: { accounts: [...] } }]`). This makes the output work
-  naturally with downstream nodes like `Split In Batches`, `Filter`, etc.
+  n8n item per YNAB record, instead of a single item wrapping all results.
+  v1 returned: `[{ "json": [ {account1}, {account2} ] }]` for List Accounts, or
+  `[{ "json": { "payees": [...] } }]` for List Payees. v2 returns one item per record,
+  so Split In Batches and Filter work naturally downstream.
 - **Operations renamed to the "Get Many" convention.** e.g. `List Accounts`
   is now `Get Many`, `Get Account` is now `Get`. See the full migration table
   below.
 - **Update operations use an "Update Fields" collection.** Fields you want to
   change are now added individually to an "Update Fields" collection instead
   of being fixed top-level parameters, matching standard n8n node UX.
-- **`Since` parameter renamed.** The `since` field is now `Since Date`
-  (`sinceDate`) on operations that support delta requests.
+- **`Since` parameter renamed.** The UI label remains "Since", but the internal
+  parameter key changed from `since` to `sinceDate` on operations that support
+  delta requests (affects expressions referencing the parameter).
 - **Scheduled Transaction update now uses `PUT`,** matching the current YNAB
   API (the endpoint no longer accepts `PATCH`).
 
@@ -93,7 +95,7 @@ to match the changes below.
 
 Note that resource values also changed from plural to singular in v2, e.g.
 `accounts` → `account`, `categories` → `category`, `payees` → `payee`,
-`payeesLocations` → `payeeLocation`, `months` → `month`,
+`payeeLocations` → `payeeLocation`, `months` → `month`,
 `transactions` → `transaction`, `scheduledTransactions` → `scheduledTransaction`,
 `budget` stays `budget`.
 
