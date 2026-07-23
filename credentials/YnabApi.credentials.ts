@@ -8,7 +8,8 @@ import {
 
 export class YnabApi implements ICredentialType {
 	name = 'ynabApi';
-	documentationUrl = 'https://github.com/liamdmcgarrigle/n8n-nodes-ynab?tab=readme-ov-file#credentials';
+	documentationUrl =
+		'https://github.com/liamdmcgarrigle/n8n-nodes-ynab?tab=readme-ov-file#credentials';
 	displayName = 'YNAB API';
 	icon: Icon = 'file:../nodes/Ynab/ynabLogo.svg';
 
@@ -23,13 +24,15 @@ export class YnabApi implements ICredentialType {
 				password: true,
 			},
 			default: '',
+			required: true,
 		},
 		{
 			displayName: 'Budget Id',
 			name: 'budgetId',
 			type: 'string',
 			description: 'The ID in your browser URL right after app.ynab.com/ when the budget is open',
-		  default: '',
+			default: '',
+			required: true,
 		},
 	];
 
@@ -37,7 +40,7 @@ export class YnabApi implements ICredentialType {
 		type: 'generic',
 		properties: {
 			headers: {
-				'Authorization': '=Bearer {{$credentials.value}}',
+				Authorization: '=Bearer {{$credentials.value}}',
 			},
 		},
 	};
@@ -48,5 +51,4 @@ export class YnabApi implements ICredentialType {
 			url: '=/budgets/{{$credentials.budgetId}}',
 		},
 	};
-
 }

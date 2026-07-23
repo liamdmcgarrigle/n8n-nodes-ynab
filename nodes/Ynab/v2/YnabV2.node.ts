@@ -81,7 +81,7 @@ const versionDescription: INodeTypeDescription = {
 	],
 };
 
-// eslint-disable-next-line @n8n/community-nodes/icon-validation -- icon is supplied by baseDescription and merged in via VersionedNodeType at runtime (see Ynab.node.ts); the linter's static analysis can't follow the constructor-time spread merge.
+// eslint-disable-next-line @n8n/community-nodes/icon-validation -- icon comes from the base description spread in this class's constructor; the linter's static analysis can't follow the constructor-time spread.
 export class YnabV2 implements INodeType {
 	description: INodeTypeDescription;
 

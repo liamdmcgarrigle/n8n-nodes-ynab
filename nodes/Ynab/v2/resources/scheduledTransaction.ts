@@ -18,17 +18,8 @@ function isoDateOrThrow(this: IExecuteFunctions, value: string, itemIndex: numbe
 	}
 }
 
-function convertSubtransactions(collection: IDataObject | undefined): IDataObject[] | undefined {
-	const subtransactions = (collection as IDataObject | undefined)?.subtransactionFields as
-		| IDataObject[]
-		| undefined;
-	if (!subtransactions?.length) return undefined;
-	return subtransactions.map((subtransaction) => ({
-		...subtransaction,
-		amount: toMilliunits(subtransaction.amount as number),
-	}));
-}
-
+// Note: the YNAB API's SaveScheduledTransaction schema has no subtransactions
+// property — split scheduled transactions cannot be created or updated.
 function buildScheduledTransactionFields(
 	this: IExecuteFunctions,
 	fields: IDataObject,
@@ -42,13 +33,15 @@ function buildScheduledTransactionFields(
 	if (fields.date) {
 		scheduledTransaction.date = isoDateOrThrow.call(this, fields.date as string, itemIndex);
 	}
-	if (fields.payeeId) scheduledTransaction.payee_id = fields.payeeId;
+	// Collection fields are only present when the user added them, so key
+	// presence (not truthiness) decides what gets sent: an empty memo clears the
+	// memo, and an empty payee/category ID unsets it (both are uuid|null in the
+	// API schema, so '' must be converted to null).
+	if ('payeeId' in fields) scheduledTransaction.payee_id = fields.payeeId || null;
 	if (fields.payeeName) scheduledTransaction.payee_name = fields.payeeName;
-	if (fields.categoryId) scheduledTransaction.category_id = fields.categoryId;
-	if (fields.memo) scheduledTransaction.memo = fields.memo;
+	if ('categoryId' in fields) scheduledTransaction.category_id = fields.categoryId || null;
+	if ('memo' in fields) scheduledTransaction.memo = fields.memo;
 	if (fields.frequency) scheduledTransaction.frequency = fields.frequency;
-	const subtransactions = convertSubtransactions(fields.subtransactions as IDataObject);
-	if (subtransactions) scheduledTransaction.subtransactions = subtransactions;
 	return scheduledTransaction;
 }
 
@@ -120,9 +113,26 @@ export async function executeScheduledTransaction(
 			itemIndex,
 		);
 		if (!Object.keys(scheduledTransaction).length) {
-			throw new NodeOperationError(this.getNode(), 'Please add at least one update field', {
+			throw new NodeOperationError(this.getNode(), 'Please set at least one update field', {
 				itemIndex,
 			});
+		}
+		// The PUT body (SaveScheduledTransaction) requires account_id and date, so a
+		// partial update without them would be rejected with a 400. Pre-fetch the
+		// existing record to backfill the required fields the user did not supply.
+		// date_next (the next occurrence) is used as the date fallback because
+		// date_first may lie in the past, which the API rejects for saves.
+		if (!scheduledTransaction.account_id || !scheduledTransaction.date) {
+			const existing = extractRecord(
+				await ynabApiRequest.call(
+					this,
+					'GET',
+					`/budgets/${budgetId}/scheduled_transactions/${scheduledTransactionId}`,
+				),
+				'scheduled_transaction',
+			);
+			if (!scheduledTransaction.account_id) scheduledTransaction.account_id = existing.account_id;
+			if (!scheduledTransaction.date) scheduledTransaction.date = existing.date_next;
 		}
 		const response = await ynabApiRequest.call(
 			this,

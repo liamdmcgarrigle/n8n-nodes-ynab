@@ -27,6 +27,9 @@ export async function executePayee(
 	if (operation === 'update') {
 		const payeeId = this.getNodeParameter('payeeId', itemIndex) as string;
 		const name = this.getNodeParameter('name', itemIndex) as string;
+		if (!name || !name.trim()) {
+			throw new NodeOperationError(this.getNode(), 'Payee Name cannot be empty', { itemIndex });
+		}
 		const response = await ynabApiRequest.call(
 			this,
 			'PATCH',

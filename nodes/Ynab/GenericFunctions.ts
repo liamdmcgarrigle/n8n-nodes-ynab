@@ -12,6 +12,10 @@ import { NodeApiError, NodeOperationError } from 'n8n-workflow';
 
 type YnabContext = IExecuteFunctions | ILoadOptionsFunctions | IPollFunctions;
 
+// YNAB renamed /budgets to /plans in API v1.79.0. The legacy /budgets paths and
+// response keys used throughout this package remain supported as permanent
+// aliases per the YNAB API changelog; migrating to /plans would also require
+// switching the response envelope keys (e.g. data.budgets -> data.plans).
 const BASE_URL = 'https://api.ynab.com/v1';
 
 export async function ynabApiRequest(
@@ -32,7 +36,18 @@ export async function ynabApiRequest(
 	try {
 		return await this.helpers.httpRequestWithAuthentication.call(this, 'ynabApi', options);
 	} catch (error) {
-		throw new NodeApiError(this.getNode(), error as JsonObject);
+		// YNAB's human-readable failure reason lives at error.response.data.error.detail,
+		// which NodeApiError's generic mapping does not surface as the message (it only
+		// lands in context.data). Passing it as `message` overrides the generic
+		// boilerplate so both normal throws and the router's continueOnFail path
+		// surface the real reason.
+		const detail = (error as { response?: { data?: { error?: { detail?: string } } } })?.response
+			?.data?.error?.detail;
+		throw new NodeApiError(
+			this.getNode(),
+			error as JsonObject,
+			detail ? { message: detail } : undefined,
+		);
 	}
 }
 
@@ -83,6 +98,9 @@ export function extractArray(
 }
 
 export function toMilliunits(amount: number): number {
+	if (!Number.isFinite(amount)) {
+		throw new Error(`Amount must be a finite number, got ${String(amount)}`);
+	}
 	return Math.round(amount * 1000);
 }
 
@@ -99,7 +117,13 @@ export function toIsoMonth(value: string): string {
 }
 
 export function applyLimit<T>(records: T[], returnAll: boolean, limit: number): T[] {
-	return returnAll ? records : records.slice(0, limit);
+	if (returnAll) return records;
+	// Expressions can bypass the UI's minValue, and slice(0, -1) would silently
+	// drop data, so validate the limit explicitly.
+	if (!Number.isFinite(limit) || limit < 1) {
+		throw new Error(`Limit must be a positive integer, got ${String(limit)}`);
+	}
+	return records.slice(0, limit);
 }
 
 export async function getAccounts(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {

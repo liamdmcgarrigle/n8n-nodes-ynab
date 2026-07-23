@@ -51,12 +51,15 @@ export async function executeCategory(
 		const categoryId = this.getNodeParameter('categoryId', itemIndex) as string;
 		const updateFields = this.getNodeParameter('updateFields', itemIndex, {}) as IDataObject;
 		const category: IDataObject = {};
-		if (updateFields.name) category.name = updateFields.name;
-		if (updateFields.note) category.note = updateFields.note;
+		// Collection fields are only present when the user added them, so key
+		// presence (not truthiness) decides what gets sent. An empty name is
+		// invalid, but an empty note is valid and clears the existing note.
+		if ('name' in updateFields && updateFields.name) category.name = updateFields.name;
+		if ('note' in updateFields) category.note = updateFields.note;
 		if (!Object.keys(category).length) {
 			throw new NodeOperationError(
 				this.getNode(),
-				'Please add at least one update field (Name or Note)',
+				'Please set at least one update field (Name or Note)',
 				{ itemIndex },
 			);
 		}

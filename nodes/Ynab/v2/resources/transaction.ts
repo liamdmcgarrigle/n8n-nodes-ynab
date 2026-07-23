@@ -19,15 +19,35 @@ function isoDateOrThrow(this: IExecuteFunctions, value: string, itemIndex: numbe
 	}
 }
 
+function isoMonthOrThrow(this: IExecuteFunctions, value: string, itemIndex: number): string {
+	try {
+		return toIsoMonth(value);
+	} catch (error) {
+		throw new NodeOperationError(this.getNode(), (error as Error).message, { itemIndex });
+	}
+}
+
 function convertSubtransactions(collection: IDataObject | undefined): IDataObject[] | undefined {
 	const subtransactions = (collection as IDataObject | undefined)?.subtransactionFields as
 		| IDataObject[]
 		| undefined;
 	if (!subtransactions?.length) return undefined;
-	return subtransactions.map((subtransaction) => ({
-		...subtransaction,
-		amount: toMilliunits(subtransaction.amount as number),
-	}));
+	return subtransactions.map((subtransaction, index) => {
+		if (!Number.isFinite(subtransaction.amount)) {
+			// Plain Error: the router wraps it in a NodeOperationError with the itemIndex.
+			throw new Error(`Sub transaction at index ${index} must have a finite numeric amount`);
+		}
+		const converted: IDataObject = {
+			...subtransaction,
+			amount: toMilliunits(subtransaction.amount as number),
+		};
+		// payee_id/category_id are typed uuid|null in the API schema, so an empty
+		// string is invalid; drop empty optional fields instead of sending ''.
+		for (const key of ['payee_id', 'payee_name', 'category_id', 'memo']) {
+			if (converted[key] === '') delete converted[key];
+		}
+		return converted;
+	});
 }
 
 function buildTransactionFields(
@@ -41,11 +61,15 @@ function buildTransactionFields(
 		transaction.amount = toMilliunits(fields.amount as number);
 	}
 	if (fields.date) transaction.date = isoDateOrThrow.call(this, fields.date as string, itemIndex);
-	if (fields.payeeId) transaction.payee_id = fields.payeeId;
+	// Collection fields are only present when the user added them, so key
+	// presence (not truthiness) decides what gets sent: an empty memo clears the
+	// memo, and an empty payee/category ID unsets it (both are uuid|null in the
+	// API schema, so '' must be converted to null).
+	if ('payeeId' in fields) transaction.payee_id = fields.payeeId || null;
 	if (fields.payeeName) transaction.payee_name = fields.payeeName;
-	if (fields.categoryId) transaction.category_id = fields.categoryId;
+	if ('categoryId' in fields) transaction.category_id = fields.categoryId || null;
 	if (fields.cleared) transaction.cleared = fields.cleared;
-	if (fields.memo) transaction.memo = fields.memo;
+	if ('memo' in fields) transaction.memo = fields.memo;
 	const subtransactions = convertSubtransactions(fields.subtransactions as IDataObject);
 	if (subtransactions) transaction.subtransactions = subtransactions;
 	return transaction;
@@ -64,7 +88,7 @@ export async function executeTransaction(
 		getManyByPayee: () =>
 			`/budgets/${budgetId}/payees/${this.getNodeParameter('payeeId', itemIndex)}/transactions`,
 		getManyByMonth: () =>
-			`/budgets/${budgetId}/months/${toIsoMonth(this.getNodeParameter('month', itemIndex) as string)}/transactions`,
+			`/budgets/${budgetId}/months/${isoMonthOrThrow.call(this, this.getNodeParameter('month', itemIndex) as string, itemIndex)}/transactions`,
 	};
 
 	if (operation in listEndpoints) {
@@ -118,19 +142,38 @@ export async function executeTransaction(
 	}
 
 	if (operation === 'createMany') {
-		const jsonInput = this.getNodeParameter('transactionsJson', itemIndex) as string;
+		// Expressions may resolve to an actual array rather than a JSON string, so
+		// accept both.
+		const raw = this.getNodeParameter('transactionsJson', itemIndex);
 		let parsed: IDataObject[];
-		try {
-			parsed = JSON.parse(jsonInput);
-		} catch {
-			throw new NodeOperationError(this.getNode(), 'Transactions JSON is not valid JSON', {
-				itemIndex,
-			});
+		if (Array.isArray(raw)) {
+			parsed = raw as IDataObject[];
+		} else if (typeof raw === 'string') {
+			try {
+				parsed = JSON.parse(raw);
+			} catch {
+				throw new NodeOperationError(this.getNode(), 'Transactions JSON is not valid JSON', {
+					itemIndex,
+				});
+			}
+		} else {
+			throw new NodeOperationError(
+				this.getNode(),
+				'Transactions JSON must be a JSON string or an array',
+				{ itemIndex },
+			);
 		}
 		if (!Array.isArray(parsed)) {
 			throw new NodeOperationError(this.getNode(), 'Transactions JSON must be an array', {
 				itemIndex,
 			});
+		}
+		if (!parsed.length) {
+			throw new NodeOperationError(
+				this.getNode(),
+				'Transactions JSON must contain at least one transaction',
+				{ itemIndex },
+			);
 		}
 		const transactions = parsed.map((transaction, idx) => {
 			if (typeof transaction.amount !== 'number') {
@@ -146,10 +189,19 @@ export async function executeTransaction(
 			};
 			if (Array.isArray(transaction.subtransactions)) {
 				converted.subtransactions = (transaction.subtransactions as IDataObject[]).map(
-					(subtransaction) => ({
-						...subtransaction,
-						amount: toMilliunits(subtransaction.amount as number),
-					}),
+					(subtransaction, subIdx) => {
+						if (!Number.isFinite(subtransaction.amount)) {
+							throw new NodeOperationError(
+								this.getNode(),
+								`Transaction at index ${idx}: subtransaction at index ${subIdx} must have a finite numeric "amount"`,
+								{ itemIndex },
+							);
+						}
+						return {
+							...subtransaction,
+							amount: toMilliunits(subtransaction.amount as number),
+						};
+					},
 				);
 			}
 			return converted;
@@ -165,7 +217,7 @@ export async function executeTransaction(
 		const updateFields = this.getNodeParameter('updateFields', itemIndex, {}) as IDataObject;
 		const transaction = buildTransactionFields.call(this, updateFields, itemIndex);
 		if (!Object.keys(transaction).length) {
-			throw new NodeOperationError(this.getNode(), 'Please add at least one update field', {
+			throw new NodeOperationError(this.getNode(), 'Please set at least one update field', {
 				itemIndex,
 			});
 		}

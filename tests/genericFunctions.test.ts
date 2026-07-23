@@ -18,6 +18,11 @@ describe('toMilliunits', () => {
 		expect(toMilliunits(25)).toBe(25000);
 		expect(toMilliunits(-0.005)).toBe(-5);
 	});
+	it('throws on non-finite amounts', () => {
+		expect(() => toMilliunits(NaN)).toThrow('Amount must be a finite number, got NaN');
+		expect(() => toMilliunits(Infinity)).toThrow('Amount must be a finite number, got Infinity');
+		expect(() => toMilliunits('12' as unknown as number)).toThrow('Amount must be a finite number');
+	});
 });
 
 describe('toIsoDate', () => {
@@ -26,8 +31,10 @@ describe('toIsoDate', () => {
 		expect(toIsoDate('2026-01-03')).toBe('2026-01-03');
 	});
 	it('throws on non-ISO input', () => {
-		expect(() => toIsoDate('01/03/2026')).toThrow();
-		expect(() => toIsoDate('')).toThrow();
+		expect(() => toIsoDate('01/03/2026')).toThrow(
+			'The date "01/03/2026" is not a valid ISO 8601 date',
+		);
+		expect(() => toIsoDate('')).toThrow('The date "" is not a valid ISO 8601 date');
 	});
 });
 
@@ -44,6 +51,27 @@ describe('applyLimit', () => {
 	});
 	it('slices to limit otherwise', () => {
 		expect(applyLimit(records, false, 2)).toEqual([1, 2]);
+	});
+	it('returns all records when the limit exceeds the record count', () => {
+		expect(applyLimit(records, false, 50)).toEqual(records);
+	});
+	it('ignores an invalid limit when returnAll is set', () => {
+		expect(applyLimit(records, true, NaN)).toEqual(records);
+	});
+	it('throws on invalid limits when not returning all', () => {
+		expect(() => applyLimit(records, false, 0)).toThrow('Limit must be a positive integer, got 0');
+		expect(() => applyLimit(records, false, -1)).toThrow(
+			'Limit must be a positive integer, got -1',
+		);
+		expect(() => applyLimit(records, false, NaN)).toThrow(
+			'Limit must be a positive integer, got NaN',
+		);
+		expect(() => applyLimit(records, false, Infinity)).toThrow(
+			'Limit must be a positive integer, got Infinity',
+		);
+		expect(() => applyLimit(records, false, '10' as unknown as number)).toThrow(
+			'Limit must be a positive integer',
+		);
 	});
 });
 

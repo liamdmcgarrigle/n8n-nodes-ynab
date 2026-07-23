@@ -84,6 +84,8 @@ export const accountFields: INodeProperties[] = [
 		type: 'options',
 		default: 'checking',
 		required: true,
+		// Only the types accepted by the API's SaveAccountType enum are offered here;
+		// the wider AccountType enum includes read-only types that cannot be created.
 		// eslint-disable-next-line n8n-nodes-base/node-param-options-type-unsorted-items
 		options: [
 			{
@@ -103,40 +105,12 @@ export const accountFields: INodeProperties[] = [
 				value: 'creditCard',
 			},
 			{
-				name: 'Line of Credit',
-				value: 'lineOfCredit',
-			},
-			{
 				name: 'Other Asset',
 				value: 'otherAsset',
 			},
 			{
 				name: 'Other Liability',
 				value: 'otherLiability',
-			},
-			{
-				name: 'Mortgage',
-				value: 'mortgage',
-			},
-			{
-				name: 'Auto Loan',
-				value: 'autoLoan',
-			},
-			{
-				name: 'Student Loan',
-				value: 'studentLoan',
-			},
-			{
-				name: 'Personal Loan',
-				value: 'personalLoan',
-			},
-			{
-				name: 'Medical Debt',
-				value: 'medicalDebt',
-			},
-			{
-				name: 'Other Debt',
-				value: 'otherDebt',
 			},
 		],
 		displayOptions: { show: { resource: ['account'], operation: ['create'] } },

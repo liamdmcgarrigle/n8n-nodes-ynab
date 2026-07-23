@@ -43,62 +43,8 @@ export const scheduledTransactionOperations: INodeProperties[] = [
 	},
 ];
 
-const subtransactionsField: INodeProperties = {
-	displayName: 'Sub Transactions',
-	name: 'subtransactions',
-	placeholder: 'Add Sub Transaction',
-	type: 'fixedCollection',
-	default: {},
-	description:
-		'Sum of subtransaction amounts must equal the transaction amount, otherwise subtransactions will be ignored by the API',
-	typeOptions: { multipleValues: true },
-	options: [
-		{
-			name: 'subtransactionFields',
-			displayName: 'Sub Transaction',
-			values: [
-				{
-					displayName: 'Amount',
-					name: 'amount',
-					type: 'number',
-					required: true,
-					typeOptions: { numberPrecision: 3 },
-					default: 0,
-					description:
-						'Transaction amount in currency units. Negative for outflow, positive for inflow.',
-				},
-				{
-					displayName: 'Category ID',
-					name: 'category_id',
-					type: 'string',
-					default: '',
-					description:
-						'The category for the subtransaction. Credit Card Payment categories are not permitted and will be ignored if supplied.',
-				},
-				{
-					displayName: 'Memo',
-					name: 'memo',
-					type: 'string',
-					default: '',
-				},
-				{
-					displayName: 'Payee ID',
-					name: 'payee_id',
-					type: 'string',
-					default: '',
-				},
-				{
-					displayName: 'Payee Name',
-					name: 'payee_name',
-					type: 'string',
-					default: '',
-					description:
-						'If a payee name value is provided and payee ID has a null value, the payee name value will be used to resolve the payee by either (1) a payee with the same name or (2) creation of a new payee',
-				},
-			],
-		},
-	],
-};
+// Note: the YNAB API's SaveScheduledTransaction schema has no subtransactions
+// property — creating or updating split scheduled transactions is not supported.
 
 const frequencyOptions: INodeProperties['options'] = [
 	{ name: 'Never', value: 'never' },
@@ -204,7 +150,7 @@ export const scheduledTransactionFields: INodeProperties[] = [
 				type: 'string',
 				default: '',
 				description:
-					'To configure a split transaction, leave Category ID empty and provide subtransactions under additional fields',
+					'The category for the scheduled transaction. Credit Card Payment categories are not permitted. Split scheduled transactions are not supported.',
 			},
 			{
 				displayName: 'Memo',
@@ -226,7 +172,6 @@ export const scheduledTransactionFields: INodeProperties[] = [
 				description:
 					'If a payee name value is provided and payee ID has a null value, the payee name value will be used to resolve the payee by either (1) a payee with the same name or (2) creation of a new payee',
 			},
-			subtransactionsField,
 		],
 	},
 	{
@@ -258,7 +203,7 @@ export const scheduledTransactionFields: INodeProperties[] = [
 				type: 'string',
 				default: '',
 				description:
-					'To configure a split transaction, leave Category ID empty and provide subtransactions under additional fields',
+					'The category for the scheduled transaction. Credit Card Payment categories are not permitted. Split scheduled transactions are not supported.',
 			},
 			{
 				displayName: 'Date',
@@ -294,7 +239,6 @@ export const scheduledTransactionFields: INodeProperties[] = [
 				description:
 					'If a payee name value is provided and payee ID has a null value, the payee name value will be used to resolve the payee by either (1) a payee with the same name or (2) creation of a new payee',
 			},
-			subtransactionsField,
 		],
 	},
 ];
