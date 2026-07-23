@@ -47,7 +47,9 @@ export const categoryFields: INodeProperties[] = [
 		typeOptions: { minValue: 1 },
 		default: 50,
 		description: 'Max number of results to return',
-		displayOptions: { show: { resource: ['category'], operation: ['getMany'], returnAll: [false] } },
+		displayOptions: {
+			show: { resource: ['category'], operation: ['getMany'], returnAll: [false] },
+		},
 	},
 	{
 		displayName: 'Category Name or ID',

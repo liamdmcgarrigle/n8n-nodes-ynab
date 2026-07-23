@@ -23,7 +23,11 @@ export async function executeCategory(
 	}
 	if (operation === 'get') {
 		const categoryId = this.getNodeParameter('categoryId', itemIndex) as string;
-		const additionalFields = this.getNodeParameter('additionalFields', itemIndex, {}) as IDataObject;
+		const additionalFields = this.getNodeParameter(
+			'additionalFields',
+			itemIndex,
+			{},
+		) as IDataObject;
 		let endpoint = `/budgets/${budgetId}/categories/${categoryId}`;
 		if (additionalFields.month) {
 			let month: string;
