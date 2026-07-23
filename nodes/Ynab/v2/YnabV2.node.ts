@@ -1,0 +1,106 @@
+import type {
+	IDataObject,
+	IExecuteFunctions,
+	INodeExecutionData,
+	INodeType,
+	INodeTypeBaseDescription,
+	INodeTypeDescription,
+} from 'n8n-workflow';
+import { NodeApiError, NodeConnectionType, NodeOperationError } from 'n8n-workflow';
+
+import { getAccounts, getBudgetId, getCategories, getPayees } from '../GenericFunctions';
+import { budgetFields, budgetOperations } from './Descriptions/BudgetDescription';
+import { executeBudget } from './resources/budget';
+
+const versionDescription: INodeTypeDescription = {
+	displayName: 'YNAB',
+	name: 'ynab',
+	group: ['Finance & Accounting'],
+	version: 2,
+	subtitle: '={{ $parameter["operation"] + ": " + $parameter["resource"] }}',
+	description: 'Node for automating YNAB budget',
+	defaults: { name: 'YNAB' },
+	usableAsTool: true,
+	inputs: [NodeConnectionType.Main],
+	outputs: [NodeConnectionType.Main],
+	credentials: [{ name: 'ynabApi', required: true }],
+	properties: [
+		{
+			displayName: 'Resource',
+			name: 'resource',
+			type: 'options',
+			noDataExpression: true,
+			options: [
+				{ name: 'Account', value: 'account' },
+				{ name: 'Budget', value: 'budget' },
+				{ name: 'Category', value: 'category' },
+				{ name: 'Month', value: 'month' },
+				{ name: 'Payee', value: 'payee' },
+				{ name: 'Payee Location', value: 'payeeLocation' },
+				{ name: 'Scheduled Transaction', value: 'scheduledTransaction' },
+				{ name: 'Transaction', value: 'transaction' },
+			],
+			default: 'budget',
+		},
+		...budgetOperations,
+		...budgetFields,
+		// Tasks 5-10 append: ...accountOperations, ...accountFields, etc.
+	],
+};
+
+export class YnabV2 implements INodeType {
+	description: INodeTypeDescription;
+
+	constructor(baseDescription: INodeTypeBaseDescription) {
+		this.description = { ...baseDescription, ...versionDescription };
+	}
+
+	methods = {
+		loadOptions: { getAccounts, getCategories, getPayees },
+	};
+
+	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
+		const items = this.getInputData();
+		const returnData: INodeExecutionData[] = [];
+		const resource = this.getNodeParameter('resource', 0) as string;
+		const operation = this.getNodeParameter('operation', 0) as string;
+		const budgetId = await getBudgetId(this);
+
+		for (let i = 0; i < items.length; i++) {
+			try {
+				let responseData: IDataObject | IDataObject[];
+				switch (resource) {
+					case 'budget':
+						responseData = await executeBudget.call(this, operation, i, budgetId);
+						break;
+					// Tasks 5-10 add: account, category, payee, payeeLocation, month,
+					// transaction, scheduledTransaction
+					default:
+						throw new NodeOperationError(this.getNode(), `Unsupported resource "${resource}"`, {
+							itemIndex: i,
+						});
+				}
+
+				const executionData = this.helpers.constructExecutionMetaData(
+					this.helpers.returnJsonArray(responseData),
+					{ itemData: { item: i } },
+				);
+				returnData.push(...executionData);
+			} catch (error) {
+				if (this.continueOnFail()) {
+					returnData.push({
+						json: { error: (error as Error).message },
+						pairedItem: { item: i },
+					});
+					continue;
+				}
+				if (error instanceof NodeApiError || error instanceof NodeOperationError) {
+					throw error;
+				}
+				throw new NodeOperationError(this.getNode(), error as Error, { itemIndex: i });
+			}
+		}
+
+		return [returnData];
+	}
+}

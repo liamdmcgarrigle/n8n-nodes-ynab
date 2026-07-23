@@ -2,6 +2,7 @@ import type { INodeTypeBaseDescription, IVersionedNodeType } from 'n8n-workflow'
 import { VersionedNodeType } from 'n8n-workflow';
 
 import { YnabV1 } from './v1/YnabV1.node';
+import { YnabV2 } from './v2/YnabV2.node';
 
 export class Ynab extends VersionedNodeType {
 	constructor() {
@@ -12,11 +13,12 @@ export class Ynab extends VersionedNodeType {
 			group: ['Finance & Accounting'],
 			subtitle: '={{ $parameter["operation"] }}',
 			description: 'Node for automating YNAB budget',
-			defaultVersion: 1, // becomes 2 in Task 4
+			defaultVersion: 2,
 		};
 
 		const nodeVersions: IVersionedNodeType['nodeVersions'] = {
 			1: new YnabV1(baseDescription),
+			2: new YnabV2(baseDescription),
 		};
 
 		super(nodeVersions, baseDescription);
