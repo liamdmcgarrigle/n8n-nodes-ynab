@@ -12,9 +12,16 @@ import { getAccounts, getBudgetId, getCategories, getPayees } from '../GenericFu
 import { accountFields, accountOperations } from './Descriptions/AccountDescription';
 import { budgetFields, budgetOperations } from './Descriptions/BudgetDescription';
 import { categoryFields, categoryOperations } from './Descriptions/CategoryDescription';
+import {
+	payeeLocationFields,
+	payeeLocationOperations,
+} from './Descriptions/PayeeLocationDescription';
+import { payeeFields, payeeOperations } from './Descriptions/PayeeDescription';
 import { executeAccount } from './resources/account';
 import { executeBudget } from './resources/budget';
 import { executeCategory } from './resources/category';
+import { executePayeeLocation } from './resources/payeeLocation';
+import { executePayee } from './resources/payee';
 
 const versionDescription: INodeTypeDescription = {
 	displayName: 'YNAB',
@@ -52,7 +59,11 @@ const versionDescription: INodeTypeDescription = {
 		...budgetFields,
 		...categoryOperations,
 		...categoryFields,
-		// Tasks 7-10 append: ...payeeOperations, ...payeeFields, etc.
+		...payeeOperations,
+		...payeeFields,
+		...payeeLocationOperations,
+		...payeeLocationFields,
+		// Tasks 8-10 append: ...monthOperations, ...monthFields, etc.
 	],
 };
 
@@ -87,8 +98,13 @@ export class YnabV2 implements INodeType {
 					case 'category':
 						responseData = await executeCategory.call(this, operation, i, budgetId);
 						break;
-					// Tasks 7-10 add: payee, payeeLocation, month,
-					// transaction, scheduledTransaction
+					case 'payee':
+						responseData = await executePayee.call(this, operation, i, budgetId);
+						break;
+					case 'payeeLocation':
+						responseData = await executePayeeLocation.call(this, operation, i, budgetId);
+						break;
+					// Tasks 8-10 add: month, transaction, scheduledTransaction
 					default:
 						throw new NodeOperationError(this.getNode(), `Unsupported resource "${resource}"`, {
 							itemIndex: i,
