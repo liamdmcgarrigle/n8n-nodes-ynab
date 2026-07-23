@@ -1,5 +1,6 @@
 import {
 	IAuthenticateGeneric,
+	ICredentialTestRequest,
 	ICredentialType,
 	INodeProperties,
 } from 'n8n-workflow';
@@ -25,6 +26,7 @@ export class YnabApi implements ICredentialType {
 			displayName: 'Budget Id',
 			name: 'budgetId',
 			type: 'string',
+			description: 'Found in the URL when the budget is open in YNAB (the ID between /budgets/ and /budget)',
 		  default: '',
 		},
 	];
@@ -35,6 +37,13 @@ export class YnabApi implements ICredentialType {
 			headers: {
 				'Authorization': '=Bearer {{$credentials.value}}',
 			},
+		},
+	};
+
+	test: ICredentialTestRequest = {
+		request: {
+			baseURL: 'https://api.ynab.com/v1',
+			url: '=/budgets/{{$credentials.budgetId}}',
 		},
 	};
 
