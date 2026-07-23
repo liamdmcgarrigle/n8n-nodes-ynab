@@ -6,7 +6,7 @@ export default defineConfig({
 		globals: true,
 		environment: 'node',
 		alias: {
-			'n8n-workflow': path.resolve(__dirname, 'node_modules/n8n-workflow/dist/index.js'),
+			'n8n-workflow': path.resolve(__dirname, 'node_modules/n8n-workflow/dist/cjs/index.js'),
 		},
 	},
 });

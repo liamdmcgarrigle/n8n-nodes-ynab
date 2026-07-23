@@ -20,6 +20,7 @@ export async function ynabApiRequest(
 	endpoint: string,
 	body?: IDataObject,
 	qs?: IDataObject,
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- response shape varies per YNAB endpoint; callers (v1, v2, trigger) destructure it dynamically, so a precise return type isn't practical here without a broader refactor out of scope for this tooling migration.
 ): Promise<any> {
 	const options: IHttpRequestOptions = {
 		method,

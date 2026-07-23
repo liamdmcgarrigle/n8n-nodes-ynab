@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- v1 frozen behavior: the loose `any` typing of request bodies and subtransaction mappings throughout this file is pre-existing v1 behavior, kept as-is rather than reworked as part of the tooling migration. */
 import {
     IDataObject,
     IExecuteFunctions,
@@ -6,10 +7,10 @@ import {
 	INodeType,
 	INodeTypeBaseDescription,
 	INodeTypeDescription,
-    NodeConnectionType,
+    NodeConnectionTypes,
     NodeOperationError,
 } from 'n8n-workflow';
-import { DateTime } from 'luxon';
+import { toIsoDate, toIsoMonth } from '../GenericFunctions';
 import { resources } from './Resources';
 import { budgetOperations } from './Descriptions/BudgetDescription';
 import { accountsFields, accountsOperations } from './Descriptions/AccountsDescription';
@@ -25,7 +26,7 @@ import { oldVersionNotice } from '../oldVersionNotice';
 const versionDescription: INodeTypeDescription = {
 	displayName: 'YNAB',
 	name: 'ynab',
-	group: ['Finance & Accounting'],
+	group: ['transform'],
 	version: 1,
 	subtitle: '={{ $parameter["operation"] }}',
 	description: 'Node for automating YNAB budget',
@@ -39,8 +40,8 @@ const versionDescription: INodeTypeDescription = {
 			'Content-Type': 'application/json',
 		},
 	},
-	inputs: [NodeConnectionType.Main],
-	outputs: [NodeConnectionType.Main],
+	inputs: [NodeConnectionTypes.Main],
+	outputs: [NodeConnectionTypes.Main],
 	credentials: [
 		{
 			name: 'ynabApi',
@@ -54,9 +55,7 @@ const versionDescription: INodeTypeDescription = {
 			name: 'resource',
 			type: 'options',
 			noDataExpression: true,
-			// eslint-disable-next-line n8n-nodes-base/node-param-default-wrong-for-options
 			default: 'project',
-			// eslint-disable-next-line n8n-nodes-base/node-param-options-type-unsorted-items
 			options: [
 				...resources
 			],
@@ -87,6 +86,7 @@ const versionDescription: INodeTypeDescription = {
 	],
 };
 
+// eslint-disable-next-line @n8n/community-nodes/icon-validation -- icon is supplied by baseDescription and merged in via VersionedNodeType at runtime (see Ynab.node.ts); the linter's static analysis can't follow the constructor-time spread merge.
 export class YnabV1 implements INodeType {
 	description: INodeTypeDescription;
 
@@ -474,11 +474,11 @@ export class YnabV1 implements INodeType {
 							// This endpoint is picky about the format being exact
 							// so im extracting the yyyy-MM then adding in the '-01'
 							const inputDate = this.getNodeParameter('month', itemIndex, '') as string;
-							const date = DateTime.fromISO(inputDate).toFormat('yyyy-MM');
+							const date = toIsoMonth(inputDate);
 
 
 							const options: IHttpRequestOptions = {
-								url: `${baseUrl}/months/${date}-01`,
+								url: `${baseUrl}/months/${date}`,
 								method: 'GET',
 							};
 
@@ -522,7 +522,7 @@ export class YnabV1 implements INodeType {
 						if( this.getNodeParameter('operation', 0) === 'listTransactions' ) {
 
 							const since = this.getNodeParameter('since', itemIndex, '') as string;
-							const sinceDate = DateTime.fromISO(since).toFormat('yyyy-MM-dd');
+							const sinceDate = since ? toIsoDate(since) : '';
 
 
 							const options: IHttpRequestOptions = {
@@ -565,7 +565,7 @@ export class YnabV1 implements INodeType {
 						if( this.getNodeParameter('operation', 0) === 'getTransactionByCategory' ) {
 
 							const since = this.getNodeParameter('since', itemIndex, '') as string;
-							const sinceDate = DateTime.fromISO(since).toFormat('yyyy-MM-dd');
+							const sinceDate = since ? toIsoDate(since) : '';
 
 							const categoryId = this.getNodeParameter('categoryId', itemIndex, '') as string;
 
@@ -591,7 +591,7 @@ export class YnabV1 implements INodeType {
 						if( this.getNodeParameter('operation', 0) === 'getTransactionByPayee' ) {
 
 							const since = this.getNodeParameter('since', itemIndex, '') as string;
-							const sinceDate = DateTime.fromISO(since).toFormat('yyyy-MM-dd');
+							const sinceDate = since ? toIsoDate(since) : '';
 
 							const payeeId = this.getNodeParameter('payeeId', itemIndex, '') as string;
 
@@ -617,11 +617,11 @@ export class YnabV1 implements INodeType {
 						if( this.getNodeParameter('operation', 0) === 'getTransactionByMonth' ) {
 
 							const inputDate = this.getNodeParameter('month', itemIndex, '') as string;
-							const date = DateTime.fromISO(inputDate).toFormat('yyyy-MM');
+							const date = toIsoMonth(inputDate);
 
 
 							const options: IHttpRequestOptions = {
-								url: `${baseUrl}/months/${date}-01/transactions`,
+								url: `${baseUrl}/months/${date}/transactions`,
 								method: 'GET',
 							};
 
@@ -661,7 +661,7 @@ export class YnabV1 implements INodeType {
 
 
 							const inputDate = this.getNodeParameter('date', itemIndex, '') as string;
-							const date = DateTime.fromISO(inputDate).toFormat('yyyy-MM-dd');
+							const date = toIsoDate(inputDate);
 
 							const additionalFields = this.getNodeParameter('additionalFields', itemIndex) as IDataObject; // gets values under additionalFields
 							const subtransactions = (additionalFields.subtransactions as any)?.subtransactionFields as any;
@@ -758,7 +758,7 @@ export class YnabV1 implements INodeType {
 
 
 							const inputDate = this.getNodeParameter('date', itemIndex, '') as string;
-							const date = DateTime.fromISO(inputDate).toFormat('yyyy-MM-dd');
+							const date = inputDate ? toIsoDate(inputDate) : '';
 
 							const additionalFields = this.getNodeParameter('additionalFields', itemIndex) as IDataObject; // gets values under additionalFields
 							const subtransactions = (additionalFields.subtransactions as any)?.subtransactionFields as any;
@@ -896,7 +896,7 @@ export class YnabV1 implements INodeType {
 
 
 							const inputDate = this.getNodeParameter('date', itemIndex, '') as string;
-							const date = DateTime.fromISO(inputDate).toFormat('yyyy-MM-dd');
+							const date = toIsoDate(inputDate);
 
 							const additionalFields = this.getNodeParameter('additionalFields', itemIndex) as IDataObject; // gets values under additionalFields
 							const subtransactions = (additionalFields.subtransactions as any)?.subtransactionFields as any;
@@ -963,7 +963,7 @@ export class YnabV1 implements INodeType {
 
 
 							const inputDate = this.getNodeParameter('date', itemIndex, '') as string;
-							const date = DateTime.fromISO(inputDate).toFormat('yyyy-MM-dd');
+							const date = inputDate ? toIsoDate(inputDate) : '';
 
 							const additionalFields = this.getNodeParameter('additionalFields', itemIndex) as IDataObject; // gets values under additionalFields
 							const subtransactions = (additionalFields.subtransactions as any)?.subtransactionFields as any;
@@ -1036,7 +1036,7 @@ export class YnabV1 implements INodeType {
 
 
 							const inputDate = this.getNodeParameter('date', itemIndex, '') as string;
-							const date = DateTime.fromISO(inputDate).toFormat('yyyy-MM-dd');
+							const date = inputDate ? toIsoDate(inputDate) : '';
 
 							const additionalFields = this.getNodeParameter('additionalFields', itemIndex) as IDataObject; // gets values under additionalFields
 							const subtransactions = (additionalFields.subtransactions as any)?.subtransactionFields as any;
@@ -1144,6 +1144,7 @@ export class YnabV1 implements INodeType {
 							// If the error thrown already contains the context property,
 							// only append the itemIndex
 							error.context.itemIndex = itemIndex;
+							// eslint-disable-next-line @n8n/community-nodes/require-node-api-error -- v1 frozen behavior: error already has `.context`, meaning it was already wrapped as a NodeApiError/NodeOperationError; re-throwing as-is (after attaching itemIndex) is intentional, not a raw error leak.
 							throw error;
 						}
 						throw new NodeOperationError(this.getNode(), error, {

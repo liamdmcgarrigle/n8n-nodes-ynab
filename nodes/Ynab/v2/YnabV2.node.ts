@@ -6,7 +6,7 @@ import type {
 	INodeTypeBaseDescription,
 	INodeTypeDescription,
 } from 'n8n-workflow';
-import { NodeApiError, NodeConnectionType, NodeOperationError } from 'n8n-workflow';
+import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 
 import { getAccounts, getBudgetId, getCategories, getPayees } from '../GenericFunctions';
 import { accountFields, accountOperations } from './Descriptions/AccountDescription';
@@ -35,14 +35,14 @@ import { executeTransaction } from './resources/transaction';
 const versionDescription: INodeTypeDescription = {
 	displayName: 'YNAB',
 	name: 'ynab',
-	group: ['Finance & Accounting'],
+	group: ['transform'],
 	version: 2,
 	subtitle: '={{ $parameter["operation"] + ": " + $parameter["resource"] }}',
 	description: 'Node for automating YNAB budget',
 	defaults: { name: 'YNAB' },
 	usableAsTool: true,
-	inputs: [NodeConnectionType.Main],
-	outputs: [NodeConnectionType.Main],
+	inputs: [NodeConnectionTypes.Main],
+	outputs: [NodeConnectionTypes.Main],
 	credentials: [{ name: 'ynabApi', required: true }],
 	properties: [
 		{
@@ -81,6 +81,7 @@ const versionDescription: INodeTypeDescription = {
 	],
 };
 
+// eslint-disable-next-line @n8n/community-nodes/icon-validation -- icon is supplied by baseDescription and merged in via VersionedNodeType at runtime (see Ynab.node.ts); the linter's static analysis can't follow the constructor-time spread merge.
 export class YnabV2 implements INodeType {
 	description: INodeTypeDescription;
 
@@ -147,6 +148,7 @@ export class YnabV2 implements INodeType {
 					continue;
 				}
 				if (error instanceof NodeApiError || error instanceof NodeOperationError) {
+					// eslint-disable-next-line @n8n/community-nodes/require-node-api-error -- error is already a NodeApiError/NodeOperationError instance (checked above); re-throwing as-is is intentional, not a raw error leak.
 					throw error;
 				}
 				throw new NodeOperationError(this.getNode(), error as Error, { itemIndex: i });

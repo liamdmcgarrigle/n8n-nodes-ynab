@@ -8,7 +8,7 @@ import type {
 	IPollFunctions,
 	IHttpRequestOptions,
 } from 'n8n-workflow';
-import { NodeConnectionType } from 'n8n-workflow';
+import { NodeConnectionTypes } from 'n8n-workflow';
 
 type Milliunits = number;
 
@@ -35,6 +35,7 @@ async function apiRequest(
 	method: IHttpRequestOptions['method'],
 	endpoint: string,
 	qs?: IDataObject,
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- response shape varies per YNAB endpoint; existing trigger implementation, not modified per task scope.
 ): Promise<any> {
 	const options: IHttpRequestOptions = {
 		method,
@@ -59,7 +60,7 @@ export class YnabTrigger implements INodeType {
 		defaults: { name: 'YNAB Trigger' },
 		polling: true,
 		inputs: [],
-		outputs: [NodeConnectionType.Main],
+		outputs: [NodeConnectionTypes.Main],
 		credentials: [{ name: 'ynabApi', required: true }],
 		properties: [
 			{
@@ -164,6 +165,7 @@ export class YnabTrigger implements INodeType {
 				],
 			},
 		],
+		usableAsTool: true,
 	};
 
 	methods = {
@@ -380,8 +382,10 @@ export class YnabTrigger implements INodeType {
 				}
 				if (serverKnowledge != null) state.serverKnowledgeByEvent[event] = serverKnowledge;
 			}
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- existing trigger implementation, not modified per task scope.
 		} catch (error: any) {
 			// In manual mode surface the error; in production log & swallow
+			// eslint-disable-next-line @n8n/community-nodes/require-node-api-error -- existing trigger behavior: manual-mode debug rethrow, preserved as-is (not modified by the tooling migration).
 			if (this.getMode() === 'manual') throw error;
 			this.logger.error(`YNAB Trigger error: ${error?.message ?? error}`, { error });
 		}

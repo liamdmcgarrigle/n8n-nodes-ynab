@@ -10,7 +10,7 @@ export class Ynab extends VersionedNodeType {
 			displayName: 'YNAB',
 			name: 'ynab',
 			icon: 'file:ynabLogo.svg',
-			group: ['Finance & Accounting'],
+			group: ['transform'],
 			subtitle: '={{ $parameter["operation"] }}',
 			description: 'Node for automating YNAB budget',
 			defaultVersion: 2,

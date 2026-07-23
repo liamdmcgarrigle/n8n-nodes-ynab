@@ -539,7 +539,7 @@ export const transactionsFields: INodeProperties[] = [
 		displayName: 'Transactions JSON',
 		name: 'transactionsJson',
 		type: 'json',
-		default: '[\n  {\n    \"date\": \"2025-08-31\", // required\n    \"amount\": 0, // required\n    \"account_id\": \"account id\", // required \n    \"memo\": \"Memo text\",\n    \"cleared\": \"cleared\",\n    \"payee_id\": \"payee id\",\n    \"category_id\": \"category id\",\n    \"payee_name\": \"payee name\"\n  },\n  {\n    \"date\": \"2025-08-31\", \n    \"amount\": 0, \n    \"account_id\": \"account id\", \n    \"memo\": \"Memo text\",\n    \"cleared\": \"cleared\",\n    \"payee_id\": \"payee id\",\n    \"category_id\": \"category id\",\n    \"payee_name\": \"payee name\"\n  }\n]',
+		default: '[\n  {\n    "date": "2025-08-31", // required\n    "amount": 0, // required\n    "account_id": "account id", // required \n    "memo": "Memo text",\n    "cleared": "cleared",\n    "payee_id": "payee id",\n    "category_id": "category id",\n    "payee_name": "payee name"\n  },\n  {\n    "date": "2025-08-31", \n    "amount": 0, \n    "account_id": "account id", \n    "memo": "Memo text",\n    "cleared": "cleared",\n    "payee_id": "payee id",\n    "category_id": "category id",\n    "payee_name": "payee name"\n  }\n]',
 		description: 'Custom JSON allows for batch creation',
 		displayOptions: {
 			show: {

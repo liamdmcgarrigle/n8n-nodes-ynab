@@ -309,7 +309,6 @@ export const scheduledTransactionsFields: INodeProperties[] = [
 				typeOptions: {
 					multipleValues: true,
 				},
-				// eslint-disable-next-line n8n-nodes-base/node-param-collection-type-unsorted-items
 				options: [
 					{
 						name: 'subtransactionFields',
@@ -413,7 +412,6 @@ export const scheduledTransactionsFields: INodeProperties[] = [
 				typeOptions: {
 					multipleValues: true,
 				},
-				// eslint-disable-next-line n8n-nodes-base/node-param-options-type-unsorted-items
 				options: [
 					{
 						name: 'subtransactionFields',

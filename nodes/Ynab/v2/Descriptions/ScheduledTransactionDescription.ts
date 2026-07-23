@@ -187,7 +187,6 @@ export const scheduledTransactionFields: INodeProperties[] = [
 		type: 'options',
 		required: true,
 		default: 'never',
-		// eslint-disable-next-line n8n-nodes-base/node-param-options-type-unsorted-items
 		options: frequencyOptions,
 		displayOptions: { show: { resource: ['scheduledTransaction'], operation: ['create'] } },
 	},
@@ -273,7 +272,6 @@ export const scheduledTransactionFields: INodeProperties[] = [
 				name: 'frequency',
 				type: 'options',
 				default: 'never',
-				// eslint-disable-next-line n8n-nodes-base/node-param-options-type-unsorted-items
 				options: frequencyOptions,
 			},
 			{
