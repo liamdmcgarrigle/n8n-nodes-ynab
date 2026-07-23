@@ -11,8 +11,10 @@ import { NodeApiError, NodeConnectionType, NodeOperationError } from 'n8n-workfl
 import { getAccounts, getBudgetId, getCategories, getPayees } from '../GenericFunctions';
 import { accountFields, accountOperations } from './Descriptions/AccountDescription';
 import { budgetFields, budgetOperations } from './Descriptions/BudgetDescription';
+import { categoryFields, categoryOperations } from './Descriptions/CategoryDescription';
 import { executeAccount } from './resources/account';
 import { executeBudget } from './resources/budget';
+import { executeCategory } from './resources/category';
 
 const versionDescription: INodeTypeDescription = {
 	displayName: 'YNAB',
@@ -48,7 +50,9 @@ const versionDescription: INodeTypeDescription = {
 		...accountFields,
 		...budgetOperations,
 		...budgetFields,
-		// Tasks 5-10 append: ...categoryOperations, ...categoryFields, etc.
+		...categoryOperations,
+		...categoryFields,
+		// Tasks 7-10 append: ...payeeOperations, ...payeeFields, etc.
 	],
 };
 
@@ -80,7 +84,10 @@ export class YnabV2 implements INodeType {
 					case 'budget':
 						responseData = await executeBudget.call(this, operation, i, budgetId);
 						break;
-					// Tasks 5-10 add: category, payee, payeeLocation, month,
+					case 'category':
+						responseData = await executeCategory.call(this, operation, i, budgetId);
+						break;
+					// Tasks 7-10 add: payee, payeeLocation, month,
 					// transaction, scheduledTransaction
 					default:
 						throw new NodeOperationError(this.getNode(), `Unsupported resource "${resource}"`, {
