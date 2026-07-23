@@ -1,5 +1,6 @@
 {
-	"node": "n8n-nodes-base.ynabTrigger",
+	"node": "n8n-nodes-ynab-by-liam.ynabTrigger",
+	"nodeVersion": "1.0",
 	"codexVersion": "1.0",
 	"categories": [
 		"Finance & Accounting"
