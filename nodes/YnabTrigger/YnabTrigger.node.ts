@@ -23,7 +23,8 @@ interface YnabStaticData {
 // Hardened trigger: any poll for a given event/filter key that lacks a delta
 // cursor (first poll, or a fresh key from a filter/event change) only seeds
 // state instead of emitting the full history as "new"/"changed" items,
-// tracks server knowledge per event (since filters change the underlying endpoint),
+// tracks server knowledge per event (the account filter changes the underlying
+// endpoint; all other filters are applied client-side after the fetch),
 // and uses a larger dedup buffer to avoid re-firing on budgets with big delta windows.
 
 const BASE_URL = 'https://api.ynab.com/v1';
@@ -50,6 +51,7 @@ async function apiRequest(
 	return await this.helpers.httpRequestWithAuthentication.call(this, 'ynabApi', options);
 }
 
+// eslint-disable-next-line @n8n/community-nodes/node-usable-as-tool -- poll-only trigger; a generated AI tool variant would have no execute()
 export class YnabTrigger implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'YNAB Trigger',
@@ -73,12 +75,36 @@ export class YnabTrigger implements INodeType {
 				required: true,
 				// eslint-disable-next-line n8n-nodes-base/node-param-options-type-unsorted-items
 				options: [
-					{ name: 'Transaction Added', value: 'transactionAdded', description: 'New transaction created' },
-					{ name: 'Transaction Updated', value: 'transactionUpdated', description: 'Existing transaction changed' },
-					{ name: 'Account Balance Changed', value: 'accountBalanceChanged', description: 'Account balance delta' },
-					{ name: 'Category Balance Changed', value: 'categoryBalanceChanged', description: 'Category balance delta' },
-					{ name: 'Scheduled Transaction Created', value: 'scheduledTransactionCreated', description: 'New scheduled tx' },
-					{ name: 'Scheduled Transaction Updated', value: 'scheduledTransactionUpdated', description: 'Scheduled tx changed' },
+					{
+						name: 'Transaction Added',
+						value: 'transactionAdded',
+						description: 'New transaction created',
+					},
+					{
+						name: 'Transaction Updated',
+						value: 'transactionUpdated',
+						description: 'Existing transaction changed',
+					},
+					{
+						name: 'Account Balance Changed',
+						value: 'accountBalanceChanged',
+						description: 'Account balance delta',
+					},
+					{
+						name: 'Category Balance Changed',
+						value: 'categoryBalanceChanged',
+						description: 'Category balance delta',
+					},
+					{
+						name: 'Scheduled Transaction Created',
+						value: 'scheduledTransactionCreated',
+						description: 'New scheduled tx',
+					},
+					{
+						name: 'Scheduled Transaction Updated',
+						value: 'scheduledTransactionUpdated',
+						description: 'Scheduled tx changed',
+					},
 				],
 			},
 			{
@@ -96,7 +122,8 @@ export class YnabTrigger implements INodeType {
 						type: 'options',
 						typeOptions: { loadOptionsMethod: 'getAccounts' },
 						default: '',
-						description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+						description:
+							'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
 					},
 					{
 						displayName: 'Category Name or ID',
@@ -104,7 +131,8 @@ export class YnabTrigger implements INodeType {
 						type: 'options',
 						typeOptions: { loadOptionsMethod: 'getCategories' },
 						default: '',
-						description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+						description:
+							'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
 					},
 					{
 						displayName: 'Payee Name or ID',
@@ -112,7 +140,8 @@ export class YnabTrigger implements INodeType {
 						type: 'options',
 						typeOptions: { loadOptionsMethod: 'getPayees' },
 						default: '',
-						description: 'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
+						description:
+							'Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>',
 					},
 					{
 						displayName: 'Minimum Amount',
@@ -167,7 +196,6 @@ export class YnabTrigger implements INodeType {
 				],
 			},
 		],
-		usableAsTool: true,
 	};
 
 	methods = {
@@ -197,9 +225,12 @@ export class YnabTrigger implements INodeType {
 				const { budgetId } = (await this.getCredentials('ynabApi')) as IDataObject;
 				const res = await apiRequest.call(this, 'GET', `/budgets/${budgetId}/payees`);
 				const out: INodePropertyOptions[] = [{ name: 'All Payees', value: '' }];
-				for (const p of res?.data?.payees ?? []) if (!p.deleted) out.push({ name: p.name, value: p.id });
+				for (const p of res?.data?.payees ?? [])
+					if (!p.deleted) out.push({ name: p.name, value: p.id });
 				// Keep "All Payees" on top
-				return out.sort((a, b) => (a.name === 'All Payees' ? -1 : b.name === 'All Payees' ? 1 : a.name.localeCompare(b.name)));
+				return out.sort((a, b) =>
+					a.name === 'All Payees' ? -1 : b.name === 'All Payees' ? 1 : a.name.localeCompare(b.name),
+				);
 			},
 		},
 	};
@@ -207,9 +238,11 @@ export class YnabTrigger implements INodeType {
 	async poll(this: IPollFunctions): Promise<INodeExecutionData[][] | null> {
 		const state = this.getWorkflowStaticData('node') as YnabStaticData;
 		const { budgetId } = (await this.getCredentials('ynabApi')) as IDataObject;
-		// The trigger swallows errors outside manual mode (see the catch below), so
-		// this mostly helps manual runs surface a clear message; it's still logged
-		// in production.
+		// This throw is outside the try/catch below, so it escapes poll(): in
+		// production that creates a failed execution on every poll tick (and fires
+		// any configured error workflow) — it is not merely logged. That loud,
+		// repeating failure is intentional: a missing Budget ID is a credential
+		// misconfiguration the user must fix, and a silent trigger would hide it.
 		if (!budgetId || typeof budgetId !== 'string') {
 			throw new NodeOperationError(
 				this.getNode(),
@@ -240,44 +273,72 @@ export class YnabTrigger implements INodeType {
 		const pushAndTrim = (id: string) => {
 			state.processedIds!.push(id);
 			// Larger buffer to reduce the chance old ids age out and get re-marked
-			// as "new" on budgets that return large delta windows (residual limit:
-			// still bounded, so extremely large single-poll deltas can still exceed it).
-			if (state.processedIds!.length > 5000) state.processedIds = state.processedIds!.slice(-4000);
+			// as "new" on budgets that return large delta windows. Residual limit:
+			// the buffer is still bounded, so on budgets with more than ~10k
+			// transactions the oldest ids are evicted, and a later edit to an
+			// evicted old transaction re-fires as "added" instead of "updated".
+			if (state.processedIds!.length > 10000) state.processedIds = state.processedIds!.slice(-8000);
 		};
 
 		try {
 			// ---------- Transactions (added/updated) ----------
 			if (event === 'transactionAdded' || event === 'transactionUpdated') {
-				// Endpoint shape (and thus server knowledge) varies with these filters.
-				const knowledgeKey = `${event}:${filters.accountId ?? ''}:${filters.categoryId ?? ''}:${filters.payeeId ?? ''}`;
+				// Only the account filter changes the endpoint we fetch (and thus the
+				// provenance of the delta cursor); category/payee/type filters are
+				// applied client-side below, so they must not be part of the key.
+				const knowledgeKey = `${event}:${filters.accountId ?? ''}`;
 				// Without a delta cursor for this key (first poll, or a fresh key from a
-				// filter/event change), YNAB returns the full history rather than a
-				// delta, so this poll must only seed state, not emit — otherwise a
-				// filter/event switch mid-life would flood downstream with the entire
-				// history as "added"/"updated". Manual runs still emit so users get
+				// filter/event change), YNAB returns the full transaction window rather
+				// than a delta, so this poll must only seed state, not emit — otherwise
+				// a filter/event switch mid-life would flood downstream with the entire
+				// window as "added"/"updated". Manual runs still emit so users get
 				// sample output when testing.
 				const hasCursor = state.serverKnowledgeByEvent[knowledgeKey] !== undefined;
 				const seedOnly = !hasCursor && this.getMode() !== 'manual';
 				const qs: IDataObject = {};
 				if (state.serverKnowledgeByEvent[knowledgeKey] != null)
 					qs.last_knowledge_of_server = state.serverKnowledgeByEvent[knowledgeKey];
+				// The API defaults since_date to one year ago when not specified, which
+				// would make the seed poll register only the last year of history — an
+				// older transaction edited later would then misfire as "added". Pin it
+				// to the epoch on every fetch (seed and delta) to cover the full history.
+				qs.since_date = '1970-01-01';
 
-				if (filters.transactionType && filters.transactionType !== 'all') qs.type = filters.transactionType;
-
+				// Only the base and account-filtered endpoints are used: both return
+				// TransactionsResponse, whose server_knowledge is required. The
+				// category/payee endpoints return HybridTransactionsResponse, whose
+				// server_knowledge is OPTIONAL — if the API omitted it, no cursor would
+				// ever be stored and the trigger would silently seed forever, so those
+				// filters are applied client-side instead.
 				let endpoint = `/budgets/${budgetId}/transactions`;
-				if (filters.accountId) endpoint = `/budgets/${budgetId}/accounts/${filters.accountId}/transactions`;
-				else if (filters.categoryId) endpoint = `/budgets/${budgetId}/categories/${filters.categoryId}/transactions`;
-				else if (filters.payeeId) endpoint = `/budgets/${budgetId}/payees/${filters.payeeId}/transactions`;
+				if (filters.accountId)
+					endpoint = `/budgets/${budgetId}/accounts/${filters.accountId}/transactions`;
 
 				const res = await apiRequest.call(this, 'GET', endpoint, qs);
 				const txs = res?.data?.transactions ?? [];
 				const serverKnowledge = res?.data?.server_knowledge as number | undefined;
 				for (const t of txs) {
+					// Register every returned transaction in the dedup buffer BEFORE any
+					// client-side filtering: a tx skipped by a filter must still be
+					// remembered, or a later edit of it would misfire as "added" (or a
+					// real update would be dropped).
+					const isNew = !state.processedIds!.includes(t.id);
+					if (isNew) pushAndTrim(t.id);
+
+					// Client-side emission filters only from here on — they never affect
+					// the fetch, the cursor, or dedup registration above.
 					if (!includeDeleted && t.deleted) continue;
 					if (filters.includeTransfers === false && t.transfer_account_id) continue;
-					if (filters.minAmount && Math.abs(t.amount / 1000) < (filters.minAmount as number)) continue;
+					if (filters.minAmount && Math.abs(t.amount / 1000) < (filters.minAmount as number))
+						continue;
+					// Split-transaction parents carry no category_id of their own, so a
+					// category filter won't match a parent whose subtransactions hold the
+					// category (inherent limitation of client-side category filtering).
+					if (filters.categoryId && t.category_id !== filters.categoryId) continue;
+					if (filters.payeeId && t.payee_id !== filters.payeeId) continue;
+					if (filters.transactionType === 'uncategorized' && t.category_id != null) continue;
+					if (filters.transactionType === 'unapproved' && t.approved !== false) continue;
 
-					const isNew = !state.processedIds!.includes(t.id);
 					const fire = event === 'transactionAdded' ? isNew : !isNew;
 
 					if (fire && !seedOnly) {
@@ -293,7 +354,6 @@ export class YnabTrigger implements INodeType {
 							}
 						}
 					}
-					if (isNew) pushAndTrim(t.id);
 				}
 				if (serverKnowledge != null) state.serverKnowledgeByEvent[knowledgeKey] = serverKnowledge;
 			}
@@ -301,7 +361,8 @@ export class YnabTrigger implements INodeType {
 			// ---------- Account balance changes ----------
 			else if (event === 'accountBalanceChanged') {
 				const qs: IDataObject = {};
-				if (state.serverKnowledgeByEvent[event] != null) qs.last_knowledge_of_server = state.serverKnowledgeByEvent[event];
+				if (state.serverKnowledgeByEvent[event] != null)
+					qs.last_knowledge_of_server = state.serverKnowledgeByEvent[event];
 
 				const res = await apiRequest.call(this, 'GET', `/budgets/${budgetId}/accounts`, qs);
 				const accounts = res?.data?.accounts ?? [];
@@ -363,9 +424,15 @@ export class YnabTrigger implements INodeType {
 				const hasCursor = state.serverKnowledgeByEvent[event] !== undefined;
 				const seedOnly = !hasCursor && this.getMode() !== 'manual';
 				const qs: IDataObject = {};
-				if (state.serverKnowledgeByEvent[event] != null) qs.last_knowledge_of_server = state.serverKnowledgeByEvent[event];
+				if (state.serverKnowledgeByEvent[event] != null)
+					qs.last_knowledge_of_server = state.serverKnowledgeByEvent[event];
 
-				const res = await apiRequest.call(this, 'GET', `/budgets/${budgetId}/scheduled_transactions`, qs);
+				const res = await apiRequest.call(
+					this,
+					'GET',
+					`/budgets/${budgetId}/scheduled_transactions`,
+					qs,
+				);
 				const sched = res?.data?.scheduled_transactions ?? [];
 				const serverKnowledge = res?.data?.server_knowledge as number | undefined;
 
@@ -384,7 +451,7 @@ export class YnabTrigger implements INodeType {
 				}
 				if (serverKnowledge != null) state.serverKnowledgeByEvent[event] = serverKnowledge;
 			}
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- existing trigger implementation, not modified per task scope.
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- existing trigger implementation, not modified per task scope.
 		} catch (error: any) {
 			// In manual mode surface the error; in production log & swallow
 			// eslint-disable-next-line @n8n/community-nodes/require-node-api-error -- existing trigger behavior: manual-mode debug rethrow, preserved as-is (not modified by the tooling migration).
@@ -404,4 +471,3 @@ export class YnabTrigger implements INodeType {
 		return items.length ? [items] : null;
 	}
 }
-
